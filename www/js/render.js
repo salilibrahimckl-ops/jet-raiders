@@ -1,7 +1,7 @@
 // Jet Raiders — renderer: themed parallax worlds, original soldier art, effects, HUD
 'use strict';
 
-const R = { opt: { names: true, shake: true, weather: true, dmg: true, zoom: 1 }, decals: [], map: null, cv: null, ctx: null, dpr: 1, W: 0, H: 0, scale: 1, cam: { x: 0, y: 0 }, shake: 0, parts: [], theme: null, themeFor: '', mini: null, flashes: new Map(), hitMark: 0, t: 0, lowFx: false };
+const R = { holes: [], opt: { names: true, shake: true, weather: true, dmg: true, zoom: 1 }, decals: [], map: null, cv: null, ctx: null, dpr: 1, W: 0, H: 0, scale: 1, cam: { x: 0, y: 0 }, shake: 0, parts: [], theme: null, themeFor: '', mini: null, flashes: new Map(), hitMark: 0, t: 0, lowFx: false };
 
 function initRender(cv) {
   R.cv = cv; R.ctx = cv.getContext('2d', { alpha: false });
@@ -162,18 +162,18 @@ function drawLayer(g, kind, col, LW, LH, rand) {
 }
 
 // ---------- particles ----------
-function addPart(o) { if (R.parts.length < (R.lowFx ? 250 : 600)) R.parts.push(o); }
+function addPart(o) { if (R.parts.length < (R.lowFx ? 300 : 900)) R.parts.push(o); }
 function fxSparks(x, y, n, col, sp) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (sp || 300) * (0.3 + Math.random()); addPart({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.25 + Math.random() * 0.2, max: 0.45, s: 2 + Math.random() * 2, c: col, g: 600 }); } }
 function fxSmoke(x, y, n, col) { for (let i = 0; i < n; i++) addPart({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 60, vy: -30 - Math.random() * 40, life: 0.6 + Math.random() * 0.6, max: 1.2, s: 6 + Math.random() * 8, c: col || 'rgba(120,120,120,', smoke: 1, g: 0 }); }
 function fxExplosion(x, y, r) {
-  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, v = Math.random() * r * 1.4; addPart({ x: x + Math.cos(a) * r * 0.15, y: y + Math.sin(a) * r * 0.15, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.45 + Math.random() * 0.35, max: 0.8, s: r * (0.18 + Math.random() * 0.16), fire: 1, g: -120 }); }
-  for (let i = 0; i < 10; i++) addPart({ x: x + (Math.random() - 0.5) * r * 0.6, y: y + (Math.random() - 0.5) * r * 0.4, vx: (Math.random() - 0.5) * 90, vy: -50 - Math.random() * 80, life: 1.4 + Math.random(), max: 2.4, s: r * 0.16, c: 'rgba(40,36,34,', smoke: 1, g: 0 });
-  for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28, v = 300 + Math.random() * 500; addPart({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150, life: 0.5 + Math.random() * 0.6, max: 1.1, s: 2.4, c: '#ffcf5a', g: 900, ember: 1 }); }
-  addPart({ x, y, vx: 0, vy: 0, life: 0.35, max: 0.35, s: r, ring: 1, g: 0 });
-  addPart({ x, y, vx: 0, vy: 0, life: 0.5, max: 0.5, s: r * 1.4, wave: 1, g: 0 });
-  for (let i = 0; i < 8; i++) addPart({ x, y, vx: (Math.random() - 0.5) * 600, vy: -200 - Math.random() * 400, life: 1.5, max: 1.5, gib: 1, c: '#3a3a3a', w: 3 + Math.random() * 4, h: 3 + Math.random() * 3, rot: 0, vr: 10, g: 1200, b: 1 });
-  fxDecal(x, y, r * 0.5);
-  fxSparks(x, y, 26, '#ffcf4a', 520); fxSparks(x, y, 14, '#ff6a2a', 380); fxSmoke(x, y, 14, 'rgba(70,70,70,');
+  addPart({ x, y, vx: 0, vy: 0, life: 0.12, max: 0.12, s: r * 1.6, flash: 1, g: 0 });
+  for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, v = Math.random() * r * 1.6; addPart({ x: x + Math.cos(a) * r * 0.1, y: y + Math.sin(a) * r * 0.1, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - 60, life: 0.35 + Math.random() * 0.3, max: 0.65, s: r * (0.16 + Math.random() * 0.14), fire: 1, g: -160 }); }
+  for (let i = 0; i < 14; i++) addPart({ x: x + (Math.random() - 0.5) * r * 0.7, y: y + (Math.random() - 0.5) * r * 0.3, vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 90, life: 2.2 + Math.random() * 1.6, max: 3.8, s: r * (0.14 + Math.random() * 0.1), c: 'rgba(28,26,25,', smoke: 1, g: -10 });
+  const gy = R.map ? groundY(R.map, x, y - 40) : y; if (gy - y < 140) for (let i = 0; i < 10; i++) { const d = i % 2 ? 1 : -1; addPart({ x: x + d * Math.random() * 20, y: gy - 4, vx: d * (140 + Math.random() * 200), vy: -10 - Math.random() * 20, life: 0.9 + Math.random() * 0.6, max: 1.5, s: 8 + Math.random() * 8, c: 'rgba(150,130,110,', smoke: 1, g: 0 }); }
+  for (let i = 0; i < 12; i++) addPart({ x, y, vx: (Math.random() - 0.5) * 700, vy: -250 - Math.random() * 450, life: 1.6, max: 1.6, gib: 1, c: i % 3 ? '#3a2e24' : '#5a4a3a', w: 2.5 + Math.random() * 4, h: 2 + Math.random() * 3, rot: 0, vr: 14, g: 1300, b: 1 });
+  for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, v = 300 + Math.random() * 600; addPart({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150, life: 0.4 + Math.random() * 0.6, max: 1.0, s: 2.2, c: '#ffd070', g: 900, ember: 1 }); }
+  addPart({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, s: r * 1.5, wave: 1, g: 0 });
+  fxDecal(x, y, r * 0.55);
 }
 function fxGibs(x, y, suit, cost) {
   const c = fixCostume(cost), parts = [[suit, 12, 10], [suit, 7, 5], ['#343b4b', 5, 9], ['#343b4b', 5, 9], [SKINS[c[4]], 9, 9], ['#6b7383', 7, 10]];
@@ -184,9 +184,19 @@ function fxCasing(x, y, ang) { const f = Math.cos(ang) >= 0 ? -1 : 1; addPart({ 
 function fxText(x, y, txt, col) { addPart({ x, y, vx: (Math.random() - 0.5) * 30, vy: -70, life: 0.9, max: 0.9, txt, c: col, g: 0 }); }
 function fxDecal(x, y, r) { if (!R.map) return; const gy = groundY(R.map, x, y - 30); if (gy - y > 120) return; R.decals.push({ x, y: gy, r, life: 10 }); if (R.decals.length > 25) R.decals.shift(); }
 function fxImpact(x, y, kind) {
-  if (kind === 'p') { for (let i = 0; i < 6; i++) addPart({ x, y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.7) * 160, life: 0.35, max: 0.35, s: 2 + Math.random() * 2.5, c: '#b8282a', g: 500 }); return; }
-  const dust = { canyon: 'rgba(200,150,100,', frost: 'rgba(235,245,255,', jungle: 'rgba(150,140,110,', neon: 'rgba(140,140,170,', moon: 'rgba(190,190,200,', beach: 'rgba(235,210,160,' }[R.themeFor] || 'rgba(180,180,180,';
-  fxSmoke(x, y, 2, dust); fxSparks(x, y, 4, '#ffdc8a', 260);
+  if (kind === 'p') {
+    for (let i = 0; i < 7; i++) addPart({ x, y, vx: (Math.random() - 0.5) * 140, vy: (Math.random() - 0.8) * 140, life: 0.3 + Math.random() * 0.2, max: 0.5, s: 1.8 + Math.random() * 2, c: '#a01818', g: 700 });
+    addPart({ x, y, vx: 0, vy: -10, life: 0.35, max: 0.35, s: 5, c: 'rgba(150,20,20,', smoke: 1, g: 0 });
+    return;
+  }
+  const th = R.themeFor;
+  const dust = { canyon: 'rgba(200,150,100,', frost: 'rgba(235,245,255,', jungle: 'rgba(150,140,110,', neon: 'rgba(140,140,170,', moon: 'rgba(190,190,200,', beach: 'rgba(235,210,160,', outpost: 'rgba(200,180,140,', crypt: 'rgba(150,135,120,' }[th] || 'rgba(180,180,180,';
+  const chip = { canyon: '#7a4428', frost: '#c8dceb', jungle: '#6a6650', neon: '#3a3a52', moon: '#8a8a94', beach: '#c8a86a', outpost: '#9a845e', crypt: '#5a5048' }[th] || '#777';
+  const metal = th === 'neon' || th === 'moon';
+  for (let i = 0; i < 3; i++) addPart({ x, y, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, life: 0.6 + Math.random() * 0.5, max: 1.1, s: 3 + Math.random() * 3, c: dust, smoke: 1, g: 0 });
+  for (let i = 0; i < 4; i++) addPart({ x, y, vx: (Math.random() - 0.5) * 220, vy: -80 - Math.random() * 180, life: 0.8, max: 0.8, gib: 1, c: chip, w: 1.6 + Math.random() * 1.6, h: 1.4 + Math.random(), rot: Math.random() * 6, vr: 20, g: 1200, b: 1 });
+  fxSparks(x, y, metal ? 6 : 2, '#ffe2a0', metal ? 300 : 180);
+  R.holes.push({ x, y, life: 7 }); if (R.holes.length > 60) R.holes.shift();
 }
 function fxPoof(x, y, color) { fxSmoke(x, y, 10, 'rgba(200,200,200,'); fxSparks(x, y, 14, color || '#ddd', 380); }
 
@@ -304,71 +314,99 @@ function drawFaceGear(g, type, f, hx, hy, skin) {
 function metalFill(g, y, h, c1, c2) { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); return gr; }
 function drawGun(g, key) {
   const W = WEAPONS[key] || WEAPONS.pistol, L = W.len;
-  g.strokeStyle = OUT; g.lineWidth = 0.8; g.lineJoin = 'round';
-  const blk = metalFill(g, -3, 6, '#4a4f57', '#1f2226'), dk = '#1a1c20';
-  const box = (x, y, w, h, fill, r) => { g.fillStyle = fill; rr(g, x, y, w, h, r || 0.8); g.fill(); g.stroke(); };
+  g.lineJoin = 'round'; g.lineCap = 'butt';
+  const MET = (y, h, a, b) => metalFill(g, y, h, a || '#5a6068', b || '#1c1f23');
+  const box = (x, y, w, h, fill, r) => { g.fillStyle = fill; rr(g, x, y, w, h, r == null ? 0.6 : r); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); };
+  const hl = (x, y, w, a) => { g.fillStyle = 'rgba(255,255,255,' + (a || 0.32) + ')'; g.fillRect(x, y, w, 0.55); };
+  const dark = (x, y, w, h) => { g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x, y, w, h); };
+  const guard = (x, y) => { g.strokeStyle = '#141619'; g.lineWidth = 0.9; g.beginPath(); g.arc(x, y + 2.2, 2.2, 0.1, Math.PI - 0.1); g.stroke(); };
+  const grip = (x, y, h, col, ang) => { g.fillStyle = col || '#1d1f22'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 3, y); g.lineTo(x + 3 - (ang || 1.4), y + h); g.lineTo(x - (ang || 1.4), y + h); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.6; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 1; i < h; i += 1.4) g.fillRect(x - (ang || 1.4) * i / h + 0.4, y + i, 2.2, 0.4); };
+  const rail = (x, y, w) => { box(x, y, w, 1.4, '#202327', 0.2); g.fillStyle = '#3a3e44'; for (let i = x + 0.6; i < x + w; i += 1.6) g.fillRect(i, y - 0.6, 0.9, 0.7); };
+  const mag = (x, y, w, h, curve, col) => { g.fillStyle = col || '#1b1d20'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.quadraticCurveTo(x + w + curve * 0.5, y + h * 0.6, x + w + curve, y + h); g.lineTo(x + curve, y + h); g.quadraticCurveTo(x + curve * 0.5, y + h * 0.6, x, y); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.6; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.1)'; for (let i = 1.5; i < h - 0.5; i += 1.6) g.fillRect(x + curve * (i / h) * 0.6 + 0.4, y + i, w - 0.8, 0.45); };
+  const brake = (x, y, w, h) => { box(x, y, w, h, '#16181b', 0.4); g.fillStyle = '#3a3e44'; for (let i = x + 1; i < x + w - 0.6; i += 1.6) g.fillRect(i, y + 0.4, 0.7, h - 0.8); };
+  const wood = (fill) => { const wg = g.createLinearGradient(0, -3, 0, 4); wg.addColorStop(0, shade(fill, 1.25)); wg.addColorStop(1, shade(fill, 0.7)); return wg; };
+  const grain = (x, y, w, h) => { g.strokeStyle = 'rgba(40,20,5,0.35)'; g.lineWidth = 0.35; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x, y + h * (0.25 + i * 0.25)); g.quadraticCurveTo(x + w * 0.5, y + h * (0.15 + i * 0.3), x + w, y + h * (0.3 + i * 0.22)); g.stroke(); } };
+  const scope = (x, y, w, big) => { const h = big ? 4.4 : 3.4; box(x, y - h, w, h, MET(y - h, h, '#4a4f57', '#0f1113'), 1.6); hl(x + 1.5, y - h + 0.6, w - 3, 0.45); box(x - 1.2, y - h - 0.6, 2.4, h + 1.2, '#121417', 0.6); box(x + w - 1.2, y - h - 0.8, 2.6, h + 1.6, '#121417', 0.6); g.fillStyle = 'rgba(120,200,255,0.9)'; g.fillRect(x + w + 0.8, y - h + 0.4, 0.6, h - 0.8); box(x + w * 0.35, y, 1.6, 1.6, '#121417', 0.2); box(x + w * 0.65, y, 1.6, 1.6, '#121417', 0.2); };
   switch (key) {
     case 'pistol':
-      box(5, -1, 4, 6.5, dk, 1); box(3, -3.2, L - 1, 3.6, metalFill(g, -3.2, 3.6, '#6a7078', '#2c3035'), 0.8); g.fillStyle = '#9aa0a8'; g.fillRect(4, -2.8, L - 3, 0.6); break;
-    case 'smg':
-      g.strokeStyle = '#2a2d31'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-4, -1.6); g.lineTo(2, -1.6); g.moveTo(-4, 1.4); g.lineTo(2, 1.4); g.moveTo(-4, -1.6); g.lineTo(-4, 1.4); g.stroke(); g.strokeStyle = OUT; g.lineWidth = 0.8;
-      box(1, -3, L * 0.72, 5.6, blk); box(L * 0.72, -1.4, L * 0.35, 2.2, dk); box(L * 0.38, 2.2, 3, 7.5, dk); box(5, 2, 3, 4, dk); break;
-    case 'rifle':
-      g.fillStyle = '#25282c'; g.beginPath(); g.moveTo(-8, -1.6); g.lineTo(1, -2.4); g.lineTo(1, 2.4); g.lineTo(-8, 3.6); g.closePath(); g.fill(); g.stroke();
-      box(1, -3, 11, 5.6, blk); box(12, -2.6, L - 10, 4.6, metalFill(g, -2.6, 4.6, '#3e4339', '#23261f'));
-      g.fillStyle = '#15171a'; for (let x = 14; x < L; x += 3) g.fillRect(x, -1.2, 1.6, 1.4);
-      box(L + 2, -1, 8, 1.8, dk); g.fillStyle = dk; g.beginPath(); g.moveTo(8, 2.4); g.quadraticCurveTo(9, 7, 11.5, 9.5); g.lineTo(14, 8.6); g.quadraticCurveTo(12, 6, 11.5, 2.4); g.fill(); g.stroke();
-      box(4, 2.4, 2.8, 4.6, dk); box(4, -6, 6.5, 3, '#1c1e22', 1); g.fillStyle = 'rgba(255,60,60,0.85)'; circ(g, 9.6, -4.5, 0.7); g.fill(); break;
-    case 'shotgun':
-      g.fillStyle = '#6a4224'; g.beginPath(); g.moveTo(-8, -1); g.lineTo(2, -2.4); g.lineTo(2, 2.6); g.lineTo(-8, 4); g.closePath(); g.fill(); g.stroke();
-      box(2, -2.8, 9, 5.4, blk); box(11, -2.4, L + 2, 2.2, metalFill(g, -2.4, 2.2, '#5a6068', '#24272b')); box(11, 0, L - 4, 2.2, dk); box(15, -0.4, 8, 3.4, '#7a4a28', 1.2); box(4.5, 2.4, 2.6, 4.4, dk); break;
-    case 'sniper':
-      g.fillStyle = '#3a3f2e'; g.beginPath(); g.moveTo(-9, -1.4); g.lineTo(2, -2.4); g.lineTo(2, 2.4); g.lineTo(-3, 2.4); g.lineTo(-5, 4.6); g.lineTo(-9, 4.6); g.closePath(); g.fill(); g.stroke();
-      box(2, -2.6, 12, 5, metalFill(g, -2.6, 5, '#4a503c', '#262a1e')); box(14, -1.6, L - 6, 2.6, dk); box(L + 8, -1.9, 4, 3.2, dk);
-      box(4, -7.6, 13, 3.6, metalFill(g, -7.6, 3.6, '#40444a', '#15171a'), 1.6); box(3, -8.2, 2.4, 4.8, dk, 0.8); box(16, -8.2, 2.6, 4.8, dk, 0.8); g.fillStyle = 'rgba(120,200,255,0.9)'; g.fillRect(17.6, -7.4, 0.8, 3.2);
-      box(7, 2.4, 2.6, 4.6, dk); break;
-    case 'laser':
-      box(-3, -3.4, L + 6, 6.6, metalFill(g, -3.4, 6.6, '#d8dde3', '#7a828c'), 2.6); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(60,230,255,0.95)'; g.fillRect(2, -0.8, L - 2, 1.6); g.globalCompositeOperation = 'source-over';
-      box(L + 3, -1.6, 6, 3.2, '#2a3036', 1.2); box(5, 3, 3, 5, '#2a3036'); break;
-    case 'ak':
-      g.fillStyle = '#7a4a22'; g.beginPath(); g.moveTo(-9, -1.2); g.lineTo(1, -2.2); g.lineTo(1, 2.4); g.lineTo(-4, 2.4); g.lineTo(-9, 4.4); g.closePath(); g.fill(); g.stroke();
-      box(1, -2.8, 12, 5.2, blk); box(13, -2.2, 8, 4.2, '#8a5428', 1.2); box(21, -1.2, L - 14, 1.8, dk); box(L + 5, -2, 3, 3, dk);
-      g.fillStyle = dk; g.beginPath(); g.moveTo(8, 2.4); g.quadraticCurveTo(8.5, 8, 12.5, 10.5); g.lineTo(15, 9.4); g.quadraticCurveTo(11.6, 7, 11.6, 2.4); g.fill(); g.stroke();
-      box(3.6, 2.4, 2.6, 4.4, '#5a3818'); g.fillStyle = '#222'; g.fillRect(18, -4.2, 1.6, 2); break;
+      grip(5, 1.2, 6.2, '#1a1c1f', 1.6); guard(8.6, 1.2);
+      box(2.5, -3.2, L + 0.5, 4.4, MET(-3.2, 4.4, '#6c727a', '#24282d'), 0.9); hl(3.5, -2.8, L - 2); dark(L - 3, -2.4, 1.2, 2.2);
+      g.fillStyle = '#15171a'; for (let i = 4; i < 8; i += 1) g.fillRect(i, -2.6, 0.45, 2.6); box(L + 2, -2.2, 1.4, 2, '#0e1012', 0.2); break;
     case 'magnum':
-      box(3, -1, 4.4, 7, '#3a2a1e', 1.4); box(3, -3.6, L, 4.2, metalFill(g, -3.6, 4.2, '#d8dce2', '#7a8088'), 0.8); box(5.5, -3, 4.5, 3.6, '#9aa0a8', 1.6); g.fillStyle = '#555'; g.fillRect(L, -3.6, 2, 1.4); break;
+      grip(4, 1, 7, '#4a2e1c', 2); guard(8.2, 1);
+      box(3, -3.8, 9, 5.4, MET(-3.8, 5.4, '#e0e4ea', '#7a8088'), 1.4); box(6, -3.2, 4.6, 4.2, '#9aa0a8', 2); g.fillStyle = '#5a6068'; for (let i = 0; i < 3; i++) g.fillRect(6.6 + i * 1.4, -3, 0.5, 3.8);
+      box(12, -3.4, L - 2, 3, MET(-3.4, 3, '#eef1f5', '#8a9098'), 0.6); hl(12.5, -3.1, L - 3, 0.6); box(L + 8, -4.4, 1.2, 1.2, '#2a2d31', 0.2); break;
     case 'mp':
-      box(1, -2.8, L - 2, 5, blk, 1); box(L - 2, -1.2, 5, 1.8, dk); box(5, 2.2, 2.8, 8, dk); box(1.5, 2, 2.6, 3.6, dk); break;
-    case 'lmg':
-      g.fillStyle = '#2c3026'; g.beginPath(); g.moveTo(-9, -1.6); g.lineTo(1, -2.6); g.lineTo(1, 2.6); g.lineTo(-9, 3.8); g.closePath(); g.fill(); g.stroke();
-      box(1, -3.4, 14, 6.4, metalFill(g, -3.4, 6.4, '#4a503e', '#24281e')); box(15, -2.2, L - 12, 3.6, dk); box(L + 3, -1.4, 7, 2.4, dk);
-      box(5, 3, 8, 6, '#3f4a2e', 1.2); g.fillStyle = '#c8a040'; for (let i = 0; i < 4; i++) g.fillRect(6 + i * 1.8, 1.8, 1, 1.4);
-      g.strokeStyle = '#222'; g.lineWidth = 1; g.beginPath(); g.moveTo(L - 4, 1.4); g.lineTo(L - 7, 7); g.moveTo(L - 4, 1.4); g.lineTo(L - 1, 7); g.stroke(); g.strokeStyle = OUT; g.lineWidth = 0.8;
-      box(4, -6, 8, 2.6, dk, 1); break;
+      grip(3, 2, 6, '#141618', 1.2); mag(6, 2.2, 2.6, 8, 0); guard(8.8, 2);
+      box(0.5, -3, L - 1, 5.2, MET(-3, 5.2, '#3e4248', '#15171a'), 0.8); hl(1.5, -2.6, L - 4); dark(5, -1.6, 4, 1.2); box(L - 0.5, -1.2, 4.5, 1.8, '#101214', 0.3); rail(2, -4.2, 7); break;
+    case 'smg': case 'smg2':
+      g.strokeStyle = '#1b1d20'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(-6, -1.4); g.lineTo(1, -1.4); g.moveTo(-6, 1.6); g.lineTo(1, 1.6); g.moveTo(-6, -1.4); g.lineTo(-6, 1.6); g.stroke();
+      box(1, -3.2, L * 0.72, 5.8, MET(-3.2, 5.8, '#5a6a7c', '#1e242c')); hl(2, -2.8, L * 0.72 - 2); dark(6, -1.8, 5, 1.2); rail(2, -4.4, L * 0.5);
+      box(L * 0.72, -1.6, L * 0.32, 2.4, '#121417', 0.3); brake(L + 1, -1.8, 3.4, 2.8); mag(L * 0.38, 2.6, 3, 8, 0.6); grip(4.5, 2.4, 5, '#16181b', 1.2); guard(8, 2.4); break;
+    case 'rifle':
+      g.fillStyle = '#222528'; g.beginPath(); g.moveTo(-9, -1.4); g.lineTo(1, -2.6); g.lineTo(1, 2.6); g.lineTo(-9, 3.8); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); box(-9.4, -1.8, 1.2, 6, '#141618', 0.3);
+      box(1, -3.2, 12, 6, MET(-3.2, 6, '#5c6352', '#20241c')); hl(2, -2.8, 10); dark(5, -1.6, 4.5, 1.3);
+      box(13, -2.8, L - 11, 5, MET(-2.8, 5, '#4a5142', '#1c2018')); g.fillStyle = '#121410'; for (let x = 15; x < L; x += 2.6) g.fillRect(x, -1.4, 1.4, 1.8); rail(2, -4.4, L - 4);
+      box(L + 2, -1.1, 6, 1.8, '#121417', 0.3); brake(L + 7, -1.7, 3.6, 3); mag(8.5, 2.8, 3.4, 8, 2.6); grip(4, 2.8, 5.4); guard(7.4, 2.8);
+      box(4, -7.2, 6.5, 2.6, '#141618', 1); g.fillStyle = 'rgba(255,70,60,0.9)'; circ(g, 9.4, -5.9, 0.6); g.fill(); break;
+    case 'ak':
+      g.fillStyle = wood('#8a5428'); g.beginPath(); g.moveTo(-10, -1); g.lineTo(1, -2.2); g.lineTo(1, 2.4); g.lineTo(-4, 2.6); g.lineTo(-10, 4.6); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); grain(-9, -1, 9, 4);
+      box(1, -3, 12.5, 5.6, MET(-3, 5.6, '#3e4247', '#16181b')); hl(2, -2.6, 11); g.fillStyle = '#2a2d31'; g.fillRect(3, -3.6, 9, 0.8); dark(6, -1.6, 5, 1.2);
+      g.fillStyle = wood('#9a5e2c'); rr(g, 13.5, -2.4, 8.5, 4.6, 1.4); g.fill(); g.strokeStyle = '#0c0d0f'; g.stroke(); grain(13.5, -2.4, 8.5, 4.6);
+      box(13.5, -4.1, 7, 1.6, wood('#9a5e2c'), 0.8); box(22, -1.2, L - 15, 1.8, '#141618', 0.3); box(L - 0.5, -3.6, 1, 2.4, '#141618', 0.2); box(L + 4.5, -2, 3.4, 3, '#141618', 0.6);
+      mag(8, 2.6, 3.2, 9.5, 4.2, '#2a1e14'); grip(4.2, 2.6, 5, '#3a2616', 1.6); guard(7.4, 2.6); break;
+    case 'shotgun':
+      g.fillStyle = wood('#7a4a28'); g.beginPath(); g.moveTo(-10, -1); g.lineTo(2, -2.4); g.lineTo(2, 2.6); g.lineTo(-4, 2.8); g.lineTo(-10, 4.4); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); grain(-9, -1, 10, 4); box(-10.4, -1.4, 1.2, 6, '#141618', 0.3);
+      box(2, -3, 9.5, 5.6, MET(-3, 5.6, '#4a4f57', '#16181b')); hl(3, -2.6, 8); dark(5, -1.8, 4, 1.1);
+      box(11.5, -2.6, L + 3, 2.4, MET(-2.6, 2.4, '#6a7078', '#24272b'), 0.6); hl(12, -2.4, L + 2, 0.5); box(11.5, -0.1, L - 3, 2.2, '#16181b', 0.6);
+      g.fillStyle = wood('#8a5428'); rr(g, 15, -0.6, 9, 3.6, 1.2); g.fill(); g.strokeStyle = '#0c0d0f'; g.stroke(); g.fillStyle = 'rgba(0,0,0,0.3)'; for (let x = 16; x < 24; x += 1.3) g.fillRect(x, -0.4, 0.5, 3.2);
+      box(L + 13.6, -3.2, 1, 1, '#c8a040', 0.2); grip(4.5, 2.6, 5, '#3a2616', 1.6); guard(7.6, 2.6); break;
     case 'autosg':
-      g.fillStyle = '#25282c'; g.beginPath(); g.moveTo(-8, -1.4); g.lineTo(1, -2.4); g.lineTo(1, 2.4); g.lineTo(-8, 3.6); g.closePath(); g.fill(); g.stroke();
-      box(1, -3, 13, 5.6, blk); box(14, -2.4, L - 8, 3.2, dk); box(L + 6, -2.8, 3, 4, dk); g.fillStyle = '#2a2d31'; circ(g, 10, 6.5, 4.6); g.fill(); g.stroke(); box(3.5, 2.4, 2.6, 4.4, dk); break;
+      g.fillStyle = '#202326'; g.beginPath(); g.moveTo(-9, -1.4); g.lineTo(1, -2.6); g.lineTo(1, 2.6); g.lineTo(-9, 3.8); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke();
+      box(1, -3.2, 13, 6, MET(-3.2, 6, '#3e4248', '#141618')); hl(2, -2.8, 11); rail(2, -4.4, 11); box(14, -2.6, L - 8, 3.6, MET(-2.6, 3.6, '#30343a', '#101214'), 0.6); brake(L + 6, -3, 4, 4.4);
+      g.fillStyle = '#1a1c1f'; circ(g, 10.5, 7, 4.8); g.fill(); g.strokeStyle = '#0c0d0f'; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.1)'; circ(g, 9.5, 6, 2.6); g.fill(); g.fillStyle = '#0c0d0f'; circ(g, 10.5, 7, 1); g.fill();
+      grip(3.6, 2.8, 5); guard(7, 2.8); break;
+    case 'lmg':
+      g.fillStyle = '#2a2e24'; g.beginPath(); g.moveTo(-10, -1.6); g.lineTo(1, -2.8); g.lineTo(1, 2.8); g.lineTo(-10, 4); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke();
+      box(1, -3.6, 15, 6.8, MET(-3.6, 6.8, '#50574a', '#1c2018')); hl(2, -3.2, 13); dark(9, -2, 5, 1.4); box(2, -5.4, 12, 1.8, '#2a2e24', 0.4);
+      box(16, -2.6, L - 12, 4.2, MET(-2.6, 4.2, '#3a3e36', '#141612'), 0.6); g.fillStyle = '#0e100c'; for (let x = 18; x < L + 2; x += 2.4) g.fillRect(x, -2, 1.2, 3); box(L + 4, -1.2, 6, 2.2, '#121417', 0.3); brake(L + 9.5, -1.8, 3.4, 3.4);
+      box(5, 3.2, 9, 6.6, MET(3.2, 6.6, '#4a5636', '#232a18'), 1.2); g.fillStyle = '#c8a040'; for (let i = 0; i < 5; i++) g.fillRect(5.5 + i * 1.7, 1.9, 1, 1.5);
+      g.strokeStyle = '#1a1c1f'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(L - 3, 1.6); g.lineTo(L - 7, 8); g.moveTo(L - 3, 1.6); g.lineTo(L + 1, 8); g.stroke(); grip(3.5, 3.2, 5); guard(7, 3.2); break;
     case 'dmr':
-      g.fillStyle = '#4a4a3a'; g.beginPath(); g.moveTo(-9, -1.4); g.lineTo(2, -2.4); g.lineTo(2, 2.4); g.lineTo(-9, 4); g.closePath(); g.fill(); g.stroke();
-      box(2, -2.6, 13, 5, blk); box(15, -2, L - 9, 3.4, metalFill(g, -2, 3.4, '#5a5a48', '#2e2e24')); box(L + 6, -1, 5, 1.8, dk);
-      box(4, -6.8, 10, 3, metalFill(g, -6.8, 3, '#3a3e44', '#15171a'), 1.2); g.fillStyle = 'rgba(120,200,255,0.9)'; g.fillRect(13.4, -6.2, 0.7, 1.8);
-      box(8, 2.4, 3, 6, dk); box(4, 2.4, 2.6, 4.4, dk); break;
+      g.fillStyle = '#3a3a2e'; g.beginPath(); g.moveTo(-10, -1.4); g.lineTo(2, -2.6); g.lineTo(2, 2.6); g.lineTo(-3, 2.6); g.lineTo(-6, 4.8); g.lineTo(-10, 4.8); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); box(-9, -2.6, 6, 1.6, '#2a2a22', 0.6);
+      box(2, -3, 13, 5.6, MET(-3, 5.6, '#56564a', '#22221c')); hl(3, -2.6, 11); box(15, -2.2, L - 9, 3.8, MET(-2.2, 3.8, '#4a4a3e', '#1c1c16'), 0.6); box(L + 6, -1, 5, 1.8, '#121417', 0.3); brake(L + 10.5, -1.6, 3, 3);
+      scope(4, -3, 11); mag(8, 2.6, 3.2, 6, 0.6); grip(4, 2.6, 5); guard(7.2, 2.6); break;
+    case 'sniper':
+      g.fillStyle = '#3a3f2e'; g.beginPath(); g.moveTo(-11, -1.6); g.lineTo(2, -2.6); g.lineTo(2, 2.6); g.lineTo(-3, 2.6); g.lineTo(-6, 5); g.lineTo(-11, 5); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); box(-10, -2.8, 7, 1.6, '#2e3324', 0.6); box(-11.6, -1.8, 1.2, 7, '#141618', 0.3);
+      box(2, -2.8, 13, 5.2, MET(-2.8, 5.2, '#4e5442', '#20241a')); hl(3, -2.4, 11); g.strokeStyle = '#a8a8a8'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(12, -1); g.lineTo(13.5, 1.8); g.stroke(); circ(g, 13.7, 2.2, 0.8); g.fillStyle = '#a8a8a8'; g.fill();
+      box(15, -1.6, L - 7, 2.6, MET(-1.6, 2.6, '#3a3e44', '#121417'), 0.4); hl(15.5, -1.4, L - 8, 0.4); brake(L + 8, -2.2, 4, 3.8);
+      scope(4, -2.8, 14, true); box(7, 2.4, 3, 3.6, '#141618', 0.4); grip(4, 2.4, 5, '#2a2e22'); guard(7.2, 2.4); break;
     case 'hunter':
-      g.fillStyle = '#2c3a2c'; g.beginPath(); g.moveTo(-10, -1.6); g.lineTo(2, -2.8); g.lineTo(2, 2.8); g.lineTo(-4, 2.8); g.lineTo(-6, 5.4); g.lineTo(-10, 5.4); g.closePath(); g.fill(); g.stroke();
-      box(2, -3, 14, 6, metalFill(g, -3, 6, '#3e4c3e', '#1c241c')); box(16, -1.8, L - 8, 3, dk); box(L + 8, -2.8, 6, 5, '#15171a', 1);
-      box(4, -8.8, 15, 4.4, metalFill(g, -8.8, 4.4, '#40444a', '#121417'), 2); box(2.6, -9.4, 2.8, 5.6, dk, 0.8); box(18.4, -9.6, 3.2, 6, dk, 0.8); g.fillStyle = 'rgba(120,200,255,0.9)'; g.fillRect(20.6, -8.6, 0.9, 4);
-      g.strokeStyle = '#222'; g.lineWidth = 1; g.beginPath(); g.moveTo(L - 6, 1.6); g.lineTo(L - 10, 8); g.moveTo(L - 6, 1.6); g.lineTo(L - 2, 8); g.stroke(); g.strokeStyle = OUT; g.lineWidth = 0.8; box(7, 2.8, 2.8, 5, dk); break;
-    case 'gl':
-      box(-6, -2.6, 9, 5.6, '#3a3f2e', 1.2); box(3, -3.8, 8, 7.6, metalFill(g, -3.8, 7.6, '#4a4f40', '#20241a'), 2.4);
-      g.fillStyle = '#2a2d22'; for (let i = 0; i < 3; i++) g.fillRect(4 + i * 2.4, -3.8, 1, 7.6);
-      box(11, -3, L - 4, 6, metalFill(g, -3, 6, '#5f6b45', '#2e3522'), 2.4); box(L + 6, -3.4, 2.4, 6.8, dk); box(5, 3.6, 2.8, 5, dk); box(14, -6.6, 4, 3, dk); break;
-    case 'flamer':
-      box(-6, -2, 10, 5, '#3a3d42', 1.2); box(4, -2.8, L - 4, 5.2, metalFill(g, -2.8, 5.2, '#6a6e74', '#2c3035'), 1.4); box(L, -2, 8, 3.6, '#2a2d31', 1);
-      g.fillStyle = '#c0392b'; rr(g, 6, 3, 9, 6.4, 3); g.fill(); g.stroke(); g.fillStyle = '#ffb02e'; g.fillRect(9, 4, 3, 1.2);
-      g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(80,160,255,0.9)'; circ(g, L + 8.5, 0, 1.4); g.fill(); g.globalCompositeOperation = 'source-over'; break;
+      g.fillStyle = '#2c3a2c'; g.beginPath(); g.moveTo(-12, -1.8); g.lineTo(2, -3); g.lineTo(2, 3); g.lineTo(-4, 3); g.lineTo(-7, 5.8); g.lineTo(-12, 5.8); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke(); box(-11, -3.2, 8, 1.8, '#223022', 0.6); box(-12.6, -2, 1.4, 8, '#141618', 0.3);
+      box(2, -3.2, 15, 6.4, MET(-3.2, 6.4, '#46544a', '#1a221c')); hl(3, -2.8, 13); dark(7, -1.8, 6, 1.4); rail(3, -4.4, 13);
+      box(17, -2, L - 9, 3.4, MET(-2, 3.4, '#33383e', '#0f1113'), 0.4); hl(17.5, -1.8, L - 10, 0.4); box(L + 8, -3.2, 7, 5.8, '#121417', 0.8); g.fillStyle = '#2a2e34'; for (let i = 0; i < 3; i++) g.fillRect(L + 9 + i * 2, -2.6, 1.1, 4.6);
+      scope(5, -4.4, 16, true); box(8, 3.2, 4, 5, '#141618', 0.6);
+      g.strokeStyle = '#1a1c1f'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(L - 4, 1.4); g.lineTo(L - 9, 8.5); g.moveTo(L - 4, 1.4); g.lineTo(L + 1, 8.5); g.stroke(); grip(4.5, 3.2, 5.4, '#223022'); guard(7.8, 3.2); break;
     case 'rocket':
-      box(-8, -4.6, L + 14, 9.2, metalFill(g, -4.6, 9.2, '#5f6b45', '#2e3522'), 3); g.fillStyle = '#2a2d22'; g.fillRect(-8, -4.6, 3, 9.2); g.fillRect(L + 3, -4.6, 3, 9.2);
-      box(6, -8.5, 6, 4, dk); box(5, 4.6, 3, 5, dk); box(14, 4.6, 3, 4.5, dk); break;
+      box(-9, -4.8, L + 16, 9.6, MET(-4.8, 9.6, '#6b7a4c', '#2a3220'), 3.4); hl(-7, -4.2, L + 12, 0.35); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(-9, 1.6, L + 16, 1);
+      box(-9.6, -5.2, 3, 10.4, '#1d2217', 1); box(L + 4.6, -5.4, 3, 10.8, '#1d2217', 1); g.fillStyle = '#c8a040'; g.fillRect(2, -4.8, 1.4, 9.6); g.fillRect(L - 4, -4.8, 1.4, 9.6);
+      box(6, -9, 7, 4, '#16181b', 0.6); g.fillStyle = 'rgba(120,200,255,0.8)'; g.fillRect(12, -8.2, 0.7, 2.4); grip(5, 4.6, 5.4); guard(8.4, 4.6); grip(15, 4.6, 4.6, '#22261c', 0.8); break;
+    case 'gl':
+      g.fillStyle = '#33382a'; g.beginPath(); g.moveTo(-8, -1.8); g.lineTo(2, -2.8); g.lineTo(2, 2.8); g.lineTo(-8, 3.6); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.lineWidth = 0.7; g.stroke();
+      box(2, -4.4, 9.5, 8.8, MET(-4.4, 8.8, '#565e48', '#1e2418'), 2.6); g.fillStyle = 'rgba(0,0,0,0.5)'; for (let i = 0; i < 4; i++) g.fillRect(2.6 + i * 2.3, -4.4, 0.9, 8.8); hl(3, -3.8, 8);
+      box(11.5, -3.2, L - 4, 6.4, MET(-3.2, 6.4, '#66724e', '#2a3220'), 2.6); hl(12, -2.8, L - 6, 0.4); box(L + 7, -3.6, 2.4, 7.2, '#16181b', 0.8); box(13, -6.6, 4.4, 2.6, '#16181b', 0.6);
+      grip(4.5, 4.2, 5); guard(7.8, 4.2); grip(15, 3.2, 4.4, '#22261c', 0.8); break;
+    case 'flamer':
+      g.fillStyle = '#2a2d31'; g.beginPath(); g.moveTo(-7, -1.6); g.lineTo(3, -2.4); g.lineTo(3, 2.4); g.lineTo(-7, 3.4); g.closePath(); g.fill(); g.strokeStyle = '#0c0d0f'; g.stroke();
+      box(3, -3, L - 3, 5.6, MET(-3, 5.6, '#7a8088', '#2c3035'), 1.6); hl(4, -2.6, L - 5); g.fillStyle = '#1a1c1f'; for (let x = 6; x < L - 2; x += 3) g.fillRect(x, -3, 1, 5.6);
+      box(L, -2.2, 9, 4, '#22252a', 1.2); box(L + 9, -2.8, 2, 5.2, '#16181b', 0.6);
+      g.fillStyle = MET(3, 7, '#d0453a', '#6a1a14'); rr(g, 5, 3, 10, 7, 3.4); g.fill(); g.strokeStyle = '#0c0d0f'; g.stroke(); hl(7, 3.8, 6, 0.45); g.fillStyle = '#e8c36a'; g.fillRect(8, 5.4, 4, 1.4);
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(90,170,255,0.95)'; circ(g, L + 12, 0, 1.3); g.fill(); g.globalCompositeOperation = 'source-over'; grip(4, 2.4, 4.2); break;
+    case 'laser':
+      box(-4, -3.6, L + 8, 7.2, MET(-3.6, 7.2, '#e4e8ee', '#7a828c'), 3); hl(-2, -3, L + 4, 0.7);
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(60,230,255,0.95)'; g.fillRect(2, -0.9, L - 2, 1.8); g.fillStyle = 'rgba(60,230,255,0.35)'; g.fillRect(2, -2, L - 2, 4); g.globalCompositeOperation = 'source-over';
+      box(L + 3, -1.8, 7, 3.6, '#2a3036', 1.2); box(L + 9.6, -2.6, 1.6, 5.2, '#1a1f24', 0.4); grip(5, 3.4, 5, '#2a3036'); guard(8.4, 3.4); break;
+    default: { const base = WEAPONS[key] && WEAPONS[key].dual; if (base) drawGun(g, base); }
   }
 }
 
@@ -689,6 +727,7 @@ function drawWorld(V, dt) {
     g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 1.2; g.strokeRect(r[0] - 2, r[1] - 1, r[2] + 4, r[3] + 1);
     if (T.top2) { g.fillStyle = T.top2; g.globalAlpha = 0.5 + 0.3 * Math.sin(R.t * 3); g.fillRect(r[0], r[1] + r[3] - 3, r[2], 2); g.globalAlpha = 1; }
   }
+  for (let i = R.holes.length - 1; i >= 0; i--) { const h = R.holes[i]; h.life -= dt; if (h.life <= 0) { R.holes.splice(i, 1); continue; } const a = Math.min(1, h.life / 2); g.fillStyle = 'rgba(0,0,0,' + (0.65 * a).toFixed(2) + ')'; g.beginPath(); g.arc(h.x, h.y, 1.6, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,' + (0.18 * a).toFixed(2) + ')'; g.lineWidth = 0.6; g.beginPath(); g.arc(h.x, h.y, 2.4, 0, 7); g.stroke(); }
   drawDeco(g, map);
   for (const o of R.theme.props) if (o.x > vx0 && o.x < vx1) drawProp(g, o);
   for (let i = R.decals.length - 1; i >= 0; i--) { const d = R.decals[i]; d.life -= dt; if (d.life <= 0) { R.decals.splice(i, 1); continue; } g.fillStyle = 'rgba(20,14,10,' + (Math.min(1, d.life / 3) * 0.5).toFixed(2) + ')'; g.beginPath(); g.ellipse(d.x, d.y + 2, d.r, d.r * 0.22, 0, 0, 7); g.fill(); }
@@ -725,6 +764,7 @@ function drawWorld(V, dt) {
   for (const p of R.parts) {
     const a = Math.max(0, p.life / p.max);
     if (p.ring) { if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(glowSprite('#ffa030'), p.x - p.s * 2.4, p.y - p.s * 2.4, p.s * 4.8, p.s * 4.8); g.globalCompositeOperation = 'source-over'; } g.globalAlpha = a; const rad = p.s * (1.15 - a * 0.85); const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad); gr.addColorStop(0, 'rgba(255,250,200,1)'); gr.addColorStop(0.4, 'rgba(255,170,40,0.9)'); gr.addColorStop(1, 'rgba(255,80,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, rad, 0, 7); g.fill(); g.globalAlpha = 1; continue; }
+    if (p.flash) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(glowSprite('#fff8e0'), p.x - p.s * 2, p.y - p.s * 2, p.s * 4, p.s * 4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; continue; }
     if (p.fire) { const k = 1 - a; g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(glowSprite(k < 0.35 ? '#fff0b0' : k < 0.65 ? '#ffa030' : '#c0401a'), p.x - p.s * 2, p.y - p.s * 2, p.s * 4, p.s * 4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; p.s *= 1.012; continue; }
     if (p.ember) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.strokeStyle = p.c; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025); g.stroke(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; continue; }
     if (p.smoke) { g.fillStyle = p.c + (a * 0.5).toFixed(2) + ')'; g.beginPath(); g.arc(p.x, p.y, p.s, 0, 7); g.fill(); continue; }

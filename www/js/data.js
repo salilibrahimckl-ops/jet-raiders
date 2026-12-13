@@ -36,7 +36,7 @@ const WEAPON_KEYS = Object.keys(WEAPONS);
 // common guns appear often, power weapons are rare
 const PICKUP_POOL = ['smg', 'smg', 'rifle', 'rifle', 'rifle', 'shotgun', 'shotgun', 'ak', 'ak', 'ak', 'magnum', 'magnum', 'autosg', 'dmr', 'dmr', 'sniper', 'laser', 'flamer', 'lmg', 'rocket', 'gl', 'hunter'];
 const START_POOL = ['mp'];   // everyone starts basic: Pistol + Mini SMG. Everything better is found on the field.
-const NADE = { dmg: 95, radius: 160, fuse: 1.9, count: 3 };
+const NADE = { dmg: 95, radius: 160, fuse: 1.1, count: 3 };
 
 // Modular outfits (all original designs): costume = [hat, face, body, pack, skin, accent]
 const PARTS = {

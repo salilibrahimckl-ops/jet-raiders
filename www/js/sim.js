@@ -250,7 +250,7 @@ class Game {
       }
     }
     if (W.gl) {
-      this.projs.push({ id: this.nid++, type: 2, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * W.speed + p.vx * 0.3, vy: Math.sin(sh.a) * W.speed - 60, t: 1.6, owner: p.id, team: p.team, b: 0 });
+      this.projs.push({ id: this.nid++, type: 2, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * W.speed + p.vx * 0.3, vy: Math.sin(sh.a) * W.speed - 60, t: 1.2, owner: p.id, team: p.team, b: 0 });
       this.emit({ k: 'b', x: sh.x, y: sh.y, a: sh.a, w: sh.w, s: sh.s, o: p.id, r: 1 });
       return;
     }
@@ -265,7 +265,7 @@ class Game {
 
   hurt(v, dmg, aid, w, hs) {
     if (v.dead || v.prot > 0 || this.phase !== 'play') return;
-    if (w !== 'fall') dmg *= 0.7;   // ~40% more toughness: longer fights, not endless
+    if (w !== 'fall') dmg *= 0.4;   // 75% longer life than before (sniper headshots still kill)
     const att = this.players.get(aid); if (att && att.bot && !v.bot) dmg *= [0.55, 0.75, 1][att.skill] ?? 0.75;  // bots hit humans softer
     v.hp -= dmg; v.lastHurt = this.time;
     this.emit({ k: 'h', v: v.id, a: aid, d: Math.round(dmg), hs: hs ? 1 : 0, x: Math.round(v.x + PW / 2), y: Math.round(v.y) });
@@ -397,14 +397,16 @@ class Game {
         r.vy += g * 0.8 * dt;
         let hitP = false;
         for (const p of targets) { if (p.dead || p.id === r.owner) continue; if (r.x > p.x - 4 && r.x < p.x + PW + 4 && r.y > p.y && r.y < p.y + PH) { hitP = true; break; } }
-        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.x -= r.vx * dt; r.vx *= -0.5; r.b++; }
-        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.y -= r.vy * dt; r.vy *= -0.45; r.vx *= 0.7; r.b++; }
-        if (hitP || r.t <= 0 || r.b > 2) { this.projs.splice(i, 1); this.explode(r.x, r.y, WEAPONS.gl.radius, WEAPONS.gl.dmg, r.owner, 'gl'); }
+        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.x -= r.vx * dt; r.b++; }
+        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.y -= r.vy * dt; r.b++; }
+        if (hitP || r.t <= 0 || r.b > 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, WEAPONS.gl.radius, WEAPONS.gl.dmg, r.owner, 'gl'); }
       } else {
         r.vy += g * dt;
-        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.x -= r.vx * dt; r.vx *= -0.45; }
-        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.y -= r.vy * dt; r.vy *= -0.4; r.vx *= 0.75; }
-        if (r.t <= 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, NADE.radius, NADE.dmg, r.owner, 'nade'); }
+        let touch = false;
+        for (const p of targets) { if (p.dead || p.id === r.owner || (this.mode.teams && p.team === r.team)) continue; if (r.x > p.x - 3 && r.x < p.x + PW + 3 && r.y > p.y && r.y < p.y + PH) { touch = true; break; } }
+        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.x -= r.vx * dt; r.vx *= -0.15; }
+        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.y -= r.vy * dt; r.vy *= -0.1; r.vx *= 0.35; if (Math.abs(r.vy) < 40) r.vy = 0; }
+        if (touch || r.t <= 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, NADE.radius, NADE.dmg, r.owner, 'nade'); }
       }
     }
     // pickups
