@@ -52,32 +52,11 @@ function buildTheme(map) {
     const np = Math.max(0, Math.round(s[2] / 160 + rand() * 0.6 - 0.3));
     for (let i = 0; i < np; i++) th.props.push({ x: s[0] + 18 + rand() * Math.max(1, s[2] - 36), y: s[1], t: PROPS[(rand() * PROPS.length) | 0], k: rand(), f: rand() < 0.5 ? 1 : -1 });
   }
-  // natural land: irregular rocky silhouettes for each solid (collision stays the same)
-  th.natural = !['neon', 'outpost'].includes(map.theme);
+  // land outlines come from the shared terrain (exactly what the physics uses)
+  terrain(map);
+  th.natural = BUILT_THEMES.indexOf(map.theme) < 0;
   th.land = new Map();
-  if (th.natural) for (const r of map.solids) {
-    if (r[0] < -10 || r[0] >= map.W || r[1] < -100) continue;
-    const lr = rng((r[0] * 31 + r[1] * 17 + r[2]) | 0), x = r[0], y = r[1], w = r[2], h = r[3];
-    const thin = h <= 70, maxD = thin ? Math.min(80, Math.max(20, w * 0.28)) : 6;
-    const top = [], pts = [];
-    const n = Math.max(3, Math.round(w / 18));
-    for (let i = 0; i <= n; i++) { const t = i / n; let yy = y + (lr() - 0.5) * 2.6; if (i === 0 || i === n) yy = y + 3; top.push([x - 3 + t * (w + 6), yy]); }
-    for (const p of top) pts.push(p);
-    // right side
-    const sideN = Math.max(1, Math.round(h / 14));
-    for (let i = 1; i <= sideN; i++) pts.push([x + w + 2 + (lr() - 0.35) * 5, y + 3 + (h - 3) * i / sideN]);
-    // underside
-    const bn = Math.max(3, Math.round(w / 16));
-    for (let i = 1; i < bn; i++) {
-      const t = 1 - i / bn; let d = thin ? maxD * Math.pow(Math.sin(Math.PI * t), 0.85) * (0.65 + 0.35 * lr()) : lr() * maxD;
-      if (thin && lr() < 0.18) d += 10 + lr() * 18;            // hanging rock spike
-      pts.push([x + t * w + (lr() - 0.5) * 6, y + h + d]);
-    }
-    // left side
-    for (let i = sideN; i >= 1; i--) pts.push([x - 2 - (lr() - 0.35) * 5, y + 3 + (h - 3) * i / sideN]);
-    const path = new Path2D(); path.moveTo(pts[0][0], pts[0][1]); for (const p of pts) path.lineTo(p[0], p[1]); path.closePath();
-    th.land.set(r, { path, top, bottom: y + h + maxD + 30 });
-  }
+  for (const L of map.land) if (L.natural) { const path = new Path2D(); path.moveTo(L.pts[0][0], L.pts[0][1]); for (const q of L.pts) path.lineTo(q[0], q[1]); path.closePath(); th.land.set(L.r, { path, top: L.top, bottom: L.bottom + 20 }); }
   // stars
   th.stars = []; for (let i = 0; i < 140; i++) th.stars.push([rand(), rand() * 0.75, rand() * 1.6 + 0.4, rand() * 6]);
   th.clouds = []; for (let i = 0; i < 8; i++) th.clouds.push([rand() * 3000, rand() * 0.35, 60 + rand() * 90]);
@@ -557,7 +536,7 @@ function glowSprite(col) {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); GLOWS.set(col, c); return c;
 }
 
-function groundY(map, x, y) { let best = 1e9; for (const r of map.solids) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y - 2 && r[1] < best) best = r[1]; return best; }
+function groundY(map, x, y) { if (map.grid) { for (let yy = Math.max(y - 2, GRID_OY), lim = y + 400; yy < lim; yy += 2) if (solidAt(map, x, yy)) return yy; return 1e9; } let best = 1e9; for (const r of map.solids) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y - 2 && r[1] < best) best = r[1]; return best; }
 function drawShadow(g, map, p) {
   const cx = p.x + PW / 2, gy = groundY(map, cx, p.y + PH); const d = gy - (p.y + PH);
   if (d > 260) return; const a = 0.35 * (1 - d / 260), w = 14 * (1 - d / 520);

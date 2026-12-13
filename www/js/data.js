@@ -73,7 +73,7 @@ function mkMap(o) {
   const W = o.W, H = o.H, solids = [];
   solids.push([0, o.floor, W, H - o.floor + 60]);          // floor
   solids.push([-60, -400, 60, H + 500], [W, -400, 60, H + 500]); // walls
-  solids.push([-60, -460, W + 120, 60]);                    // ceiling (high)
+  solids.push([-60, -170, W + 120, 60]);                    // sky ceiling just above the arena
   const thick = (r) => (r[3] <= 28 && !o.keepThin) ? [r[0], r[1], r[2], 46] : r.slice();
   for (const r0 of o.left) { const r = thick(r0); solids.push(r); solids.push([W - r[0] - r[2], r[1], r[2], r[3]]); }
   for (const r of o.center) solids.push(thick(r));
@@ -153,6 +153,85 @@ const MAPS = [
     spawns: [[150, 360], [80, 790], [80, 1170], [620, 1340]],
     pickups: [[740, 380], [1200, 380], [620, 790], [1100, 790], [850, 1060], [1400, 1210], [1400, 790]], medkits: [[430, 1180]], keepThin: false }),
 ];
+// ---- solid terrain: irregular land outlines + collision grid (shared by physics and drawing) ----
+const GRID_C = 4, GRID_OY = -480;
+const BUILT_THEMES = ['neon', 'outpost'];
+function makeLand(map) {
+  const natural = BUILT_THEMES.indexOf(map.theme) < 0, out = [];
+  const pts0 = [].concat(map.spawns, map.pickups, map.medkits);
+  for (const r of map.solids) {
+    const x = r[0], y = r[1], w = r[2], h = r[3];
+    if (!natural || x < -10 || x >= map.W || y < -100) { out.push({ r, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], top: null, bottom: y + h, natural: false }); continue; }
+    const lr = rng((x * 31 + y * 17 + w * 7 + h) | 0), thin = h <= 70;
+    const maxD = thin ? Math.min(60, Math.max(16, w * 0.24)) : 6;
+    // room below each column: never hang into another surface, a spawn or a pickup
+    const room = (cx) => {
+      let lim = 1e9;
+      for (const o of map.solids) if (o !== r && cx >= o[0] - 6 && cx <= o[0] + o[2] + 6 && o[1] >= y + h - 2) lim = Math.min(lim, o[1] - (y + h) - 70);
+      for (const q of pts0) if (Math.abs(q[0] - cx) < 34 && q[1] > y + h - 40) lim = Math.min(lim, q[1] - 50 - (y + h));
+      return Math.max(0, lim);
+    };
+    const top = [], pts = [];
+    const n = Math.max(3, Math.round(w / 18));
+    for (let i = 0; i <= n; i++) { const t = i / n; let yy = y + (lr() - 0.5) * 2.4; if (i === 0 || i === n) yy = y + 2.5; top.push([x - 2 + t * (w + 4), yy]); }
+    for (const q of top) pts.push(q);
+    const sideN = Math.max(1, Math.round(h / 14));
+    for (let i = 1; i <= sideN; i++) pts.push([x + w + 1 + (lr() - 0.4) * 4, y + 3 + (h - 3) * i / sideN]);
+    const bn = Math.max(3, Math.round(w / 16)); let deepest = y + h;
+    for (let i = 1; i < bn; i++) {
+      const t = 1 - i / bn, cx = x + t * w;
+      let d = thin ? maxD * Math.pow(Math.sin(Math.PI * t), 0.85) * (0.65 + 0.35 * lr()) : lr() * maxD;
+      if (thin && lr() < 0.16) d += 8 + lr() * 14;
+      d = Math.min(d, room(cx));
+      pts.push([cx + (lr() - 0.5) * 5, y + h + d]); deepest = Math.max(deepest, y + h + d);
+    }
+    for (let i = sideN; i >= 1; i--) pts.push([x - 1 - (lr() - 0.4) * 4, y + 3 + (h - 3) * i / sideN]);
+    out.push({ r, pts, top, bottom: deepest, natural: true });
+  }
+  return out;
+}
+function buildGrid(map) {
+  const c = GRID_C, gw = Math.ceil(map.W / c), gh = Math.ceil((map.H + 200 - GRID_OY) / c), cells = new Uint8Array(gw * gh);
+  for (const L of map.land) {
+    const P = L.pts; let minY = 1e9, maxY = -1e9;
+    for (const q of P) { if (q[1] < minY) minY = q[1]; if (q[1] > maxY) maxY = q[1]; }
+    const r0 = Math.max(0, Math.floor((minY - GRID_OY) / c)), r1 = Math.min(gh - 1, Math.floor((maxY - GRID_OY) / c));
+    for (let row = r0; row <= r1; row++) {
+      const yy = GRID_OY + (row + 0.5) * c, xs = [];
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const a = P[i], b = P[j];
+        if ((a[1] > yy) !== (b[1] > yy)) xs.push(a[0] + (yy - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+      xs.sort((u, v) => u - v);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.max(0, Math.ceil(xs[k] / c - 0.5)), c1 = Math.min(gw - 1, Math.floor(xs[k + 1] / c - 0.5));
+        for (let col = c0; col <= c1; col++) cells[row * gw + col] = 1;
+      }
+    }
+  }
+  map.grid = { c, gw, gh, cells };
+}
+function terrain(map) { if (!map.grid) { map.land = makeLand(map); buildGrid(map); } return map; }
+function solidAt(map, x, y) {
+  const G = map.grid; if (x < 0 || x >= map.W) return true;
+  const col = (x / G.c) | 0, row = ((y - GRID_OY) / G.c) | 0;
+  if (row < 0) return false; if (row >= G.gh) return true;
+  return G.cells[row * G.gw + col] === 1;
+}
+function gHit(map, x, y, w, h) {
+  const G = map.grid, c = G.c;
+  if (x < 0 || x + w > map.W) return true;
+  const c0 = Math.floor(x / c), c1 = Math.floor((x + w - 0.01) / c), r0 = Math.floor((y - GRID_OY) / c), r1 = Math.floor((y + h - 0.01 - GRID_OY) / c);
+  for (let row = Math.max(0, r0); row <= r1; row++) { if (row >= G.gh) return true; const base = row * G.gw; for (let col = c0; col <= c1; col++) if (G.cells[base + col]) return true; }
+  return false;
+}
+// first solid point along a segment: returns t in [0,1] or 2 if clear
+function gRay(map, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3));
+  for (let i = 1; i <= n; i++) { const t = i / n; if (solidAt(map, x0 + dx * t, y0 + dy * t)) return (i - 1) / n; }
+  return 2;
+}
+
 const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 
 const BOT_NAMES = ['Viper', 'Maverick', 'Tusker', 'Comet', 'Blaze', 'Ghost', 'Rocket Raja', 'Kaali', 'Thunder', 'Zap', 'Falcon', 'Nova', 'Bullet Babu', 'Rex'];
@@ -174,4 +253,4 @@ function segRect(x0, y0, x1, y1, rx, ry, rw, rh) {
   return tmin;
 }
 
-if (typeof module !== 'undefined') module.exports = { START_POOL, PARTS, SKINS, ACCENTS, fixCostume, randomCostume, PW, PH, TICK, WEAPONS, WEAPON_KEYS, PICKUP_POOL, NADE, COSTUMES, SUIT_COLORS, TEAM_COL, TEAM_NAME, MODES, MAPS, MAP_BY_ID, BOT_NAMES, rng, clamp, lerp, lerpAng, approach, segRect };
+if (typeof module !== 'undefined') module.exports = { terrain, solidAt, gHit, gRay, START_POOL, PARTS, SKINS, ACCENTS, fixCostume, randomCostume, PW, PH, TICK, WEAPONS, WEAPON_KEYS, PICKUP_POOL, NADE, COSTUMES, SUIT_COLORS, TEAM_COL, TEAM_NAME, MODES, MAPS, MAP_BY_ID, BOT_NAMES, rng, clamp, lerp, lerpAng, approach, segRect };

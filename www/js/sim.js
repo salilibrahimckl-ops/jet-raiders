@@ -31,27 +31,28 @@ function stepBody(p, inp, dt, map, cfg) {
   if (!p.onGround) p.vx *= (1 - M.airVx * dt);
   if (p.vy < -M.up) p.vy = approach(p.vy, -M.up, 3000 * dt);
   if (p.vy > M.fall) p.vy = M.fall;
-  const S = map.solids;
-  // horizontal
-  p.x += p.vx * dt;
-  for (const r of S) {
-    if (p.x < r[0] + r[2] && p.x + PW > r[0] && p.y < r[1] + r[3] && p.y + PH > r[1]) {
-      // small step-up
-      if (p.onGround && r[1] >= p.y + PH - 14 && !overlapsSolid(S, p.x, r[1] - PH - 0.5, PW, PH)) { p.y = r[1] - PH - 0.01; continue; }
-      if (p.vx > 0) p.x = r[0] - PW - 0.01; else if (p.vx < 0) p.x = r[0] + r[2] + 0.01;
-      else p.x = (p.x + PW / 2 < r[0] + r[2] / 2) ? r[0] - PW - 0.01 : r[0] + r[2] + 0.01;
-      p.vx = 0;
-    }
+  terrain(map);
+  if (gHit(map, p.x, p.y, PW, PH)) { for (let k = 1; k <= 80; k++) if (!gHit(map, p.x, p.y - k, PW, PH)) { p.y -= k; break; } }   // never stay inside rock
+  const wasGround = p.onGround;
+  // horizontal: small steps, climb bumps/slopes up to 12px when on the ground
+  let dx = p.vx * dt; const hs = Math.max(1, Math.ceil(Math.abs(dx) / 3));
+  for (let i = 0; i < hs; i++) {
+    const nx = p.x + dx / hs;
+    if (!gHit(map, nx, p.y, PW, PH)) { p.x = nx; continue; }
+    let up = 0; if (wasGround || p.onGround) for (let k = 1; k <= 12; k++) if (!gHit(map, nx, p.y - k, PW, PH)) { up = k; break; }
+    if (up) { p.x = nx; p.y -= up; } else { p.vx = 0; break; }
   }
   // vertical
-  p.y += p.vy * dt; p.onGround = false;
-  for (const r of S) {
-    if (p.x < r[0] + r[2] && p.x + PW > r[0] && p.y < r[1] + r[3] && p.y + PH > r[1]) {
-      if (p.vy >= 0) { p.y = r[1] - PH - 0.01; p.onGround = true; }
-      else p.y = r[1] + r[3] + 0.01;
-      p.vy = 0;
-    }
+  let dy = p.vy * dt; const vs = Math.max(1, Math.ceil(Math.abs(dy) / 3)); p.onGround = false;
+  for (let i = 0; i < vs; i++) {
+    const ny = p.y + dy / vs;
+    if (!gHit(map, p.x, ny, PW, PH)) { p.y = ny; continue; }
+    if (dy > 0) { p.onGround = true; for (let k = 0; k < 4 && !gHit(map, p.x, p.y + 1, PW, PH); k++) p.y += 1; }
+    p.vy = 0; break;
   }
+  if (!p.onGround && p.vy >= 0 && gHit(map, p.x, p.y + 1, PW, PH)) p.onGround = true;
+  // stick to the ground when walking down slopes
+  if (!p.onGround && wasGround && p.vy >= 0 && !p.jet) for (let k = 1; k <= 10; k++) if (gHit(map, p.x, p.y + k, PW, PH)) { p.y += k - 1; p.onGround = true; p.vy = 0; break; }
   if (p.onGround && Math.abs(p.vx) > 20) p.walk = (p.walk || 0) + dt * Math.abs(p.vx) / 28;
   p.face = Math.cos(p.ang) >= 0 ? 1 : -1;
 }
@@ -105,12 +106,13 @@ function makeBullets(shot, owner, team, real) {
 }
 
 // steps bullets; targets = array of {id,x,y,team,dead}; cb(hitType, b, x, y, victim, headshot)
-function stepBullets(list, dt, solids, targets, teams, cb) {
+function stepBullets(list, dt, map, targets, teams, cb) {
+  terrain(map);
   for (let i = list.length - 1; i >= 0; i--) {
     const b = list[i];
     const x1 = b.x + b.vx * dt, y1 = b.y + b.vy * dt;
     let tBest = 2, hitR = null, victim = null;
-    for (const r of solids) { const t = segRect(b.x, b.y, x1, y1, r[0], r[1], r[2], r[3]); if (t >= 0 && t < tBest) { tBest = t; hitR = r; } }
+    { const t = gRay(map, b.x, b.y, x1, y1); if (t <= 1) { tBest = t; hitR = 1; } }
     for (const p of targets) {
       if (p.dead || p.id === b.owner || (teams && b.team && p.team === b.team)) continue;
       const top = p.cr ? 12 : 0;
@@ -129,16 +131,15 @@ function stepBullets(list, dt, solids, targets, teams, cb) {
   }
 }
 
-function hasLOS(solids, x0, y0, x1, y1) {
-  for (const r of solids) if (segRect(x0, y0, x1, y1, r[0], r[1], r[2], r[3]) >= 0) return false;
-  return true;
+function hasLOS(map, x0, y0, x1, y1) {
+  return gRay(map, x0, y0, x1, y1) > 1;
 }
 
 // ---------- the authoritative game ----------
 class Game {
   constructor(cfg) {
     this.cfg = cfg;
-    this.map = MAP_BY_ID[cfg.map] || MAPS[0];
+    this.map = terrain(MAP_BY_ID[cfg.map] || MAPS[0]);
     this.mode = MODES[cfg.mode] || MODES.ffa;
     this.players = new Map();
     this.projs = []; this.bullets = []; this.pickups = [];
@@ -205,6 +206,7 @@ class Game {
       }
     }
     p.x = best[0] - PW / 2; p.y = best[1]; p.vx = 0; p.vy = 0;
+    for (let k = 0; k < 120 && gHit(this.map, p.x, p.y, PW, PH); k++) p.y -= 2;
     p.hp = 100; p.fuel = 100; p.dead = false; p.prot = 1.6; p.nades = NADE.count;
     p.inv = ['pistol', START_POOL[(Math.random() * START_POOL.length) | 0], 'fists'];
     p.slot = 1; p.ammo = [WEAPONS[p.inv[0]].mag, WEAPONS[p.inv[1]].mag, 1]; p.reloadT = 0; p.cool = 0.3; p.shield = 0; p.bloom = 0;
@@ -374,7 +376,7 @@ class Game {
     }
     // bullets
     const targets = [...this.players.values()];
-    stepBullets(this.bullets, dt, S, targets, this.mode.teams, (t, b, x, y, v, hs) => {
+    stepBullets(this.bullets, dt, this.map, targets, this.mode.teams, (t, b, x, y, v, hs) => {
       if (t === 'p' && v.shield > 0 && Math.sign(b.vx || 1) === -(v.face || 1)) {
         v.shield -= b.dmg; this.emit({ k: 'sb', id: v.id, x: Math.round(x), y: Math.round(y) });
         if (v.shield <= 0) { v.shield = 0; this.emit({ k: 'sx', id: v.id }); }
@@ -389,7 +391,7 @@ class Game {
       const r = this.projs[i]; r.t -= dt;
       if (r.type === 0) {
         const x1 = r.x + r.vx * dt, y1 = r.y + r.vy * dt; let hit = 2;
-        for (const s of S) { const t = segRect(r.x, r.y, x1, y1, s[0], s[1], s[2], s[3]); if (t >= 0 && t < hit) hit = t; }
+        { const t = gRay(this.map, r.x, r.y, x1, y1); if (t <= 1) hit = t; }
         for (const p of targets) { if (p.dead || p.id === r.owner) continue; const t = segRect(r.x, r.y, x1, y1, p.x, p.y, PW, PH); if (t >= 0 && t < hit) hit = t; }
         if (hit <= 1 || r.t <= 0) { const hx = r.x + (x1 - r.x) * Math.min(1, hit), hy = r.y + (y1 - r.y) * Math.min(1, hit); this.projs.splice(i, 1); this.explode(hx, hy, WEAPONS.rocket.radius, WEAPONS.rocket.dmg, r.owner, 'rocket'); continue; }
         r.x = x1; r.y = y1;
@@ -397,15 +399,15 @@ class Game {
         r.vy += g * 0.8 * dt;
         let hitP = false;
         for (const p of targets) { if (p.dead || p.id === r.owner) continue; if (r.x > p.x - 4 && r.x < p.x + PW + 4 && r.y > p.y && r.y < p.y + PH) { hitP = true; break; } }
-        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.x -= r.vx * dt; r.b++; }
-        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.y -= r.vy * dt; r.b++; }
+        r.x += r.vx * dt; if (gHit(this.map, r.x - 4, r.y - 4, 8, 8)) { r.x -= r.vx * dt; r.b++; }
+        r.y += r.vy * dt; if (gHit(this.map, r.x - 4, r.y - 4, 8, 8)) { r.y -= r.vy * dt; r.b++; }
         if (hitP || r.t <= 0 || r.b > 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, WEAPONS.gl.radius, WEAPONS.gl.dmg, r.owner, 'gl'); }
       } else {
         r.vy += g * dt;
         let touch = false;
         for (const p of targets) { if (p.dead || p.id === r.owner || (this.mode.teams && p.team === r.team)) continue; if (r.x > p.x - 3 && r.x < p.x + PW + 3 && r.y > p.y && r.y < p.y + PH) { touch = true; break; } }
-        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.x -= r.vx * dt; r.vx *= -0.15; }
-        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.y -= r.vy * dt; r.vy *= -0.1; r.vx *= 0.35; if (Math.abs(r.vy) < 40) r.vy = 0; }
+        r.x += r.vx * dt; if (gHit(this.map, r.x - 5, r.y - 5, 10, 10)) { r.x -= r.vx * dt; r.vx *= -0.15; }
+        r.y += r.vy * dt; if (gHit(this.map, r.x - 5, r.y - 5, 10, 10)) { r.y -= r.vy * dt; r.vy *= -0.1; r.vx *= 0.35; if (Math.abs(r.vy) < 40) r.vy = 0; }
         if (touch || r.t <= 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, NADE.radius, NADE.dmg, r.owner, 'nade'); }
       }
     }
@@ -479,7 +481,7 @@ class Game {
         if (d < bd) { bd = d; best = o; }
       }
       ai.tgt = best ? best.id : 0;
-      const nowLos = best ? hasLOS(S, cx, cy, best.x + PW / 2, best.y + 20) : false;
+      const nowLos = best ? hasLOS(this.map, cx, cy, best.x + PW / 2, best.y + 20) : false;
       if (nowLos && !ai.los) ai.seen = 0;
       ai.los = nowLos;
       // goals
@@ -487,7 +489,7 @@ class Game {
       if (this.flags && p.team) {
         const en = p.team === 'r' ? 'b' : 'r', ef = this.flags[en], own = this.flags[p.team];
         if (ef.carrier === p.id) ai.goal = [own.bx, own.by - 30];
-        else if (own.carrier) { const c = this.players.get(own.carrier); if (c) { ai.tgt = c.id; ai.goal = [c.x, c.y]; ai.los = hasLOS(S, cx, cy, c.x + PW / 2, c.y + 20); } }
+        else if (own.carrier) { const c = this.players.get(own.carrier); if (c) { ai.tgt = c.id; ai.goal = [c.x, c.y]; ai.los = hasLOS(this.map, cx, cy, c.x + PW / 2, c.y + 20); } }
         else if (!own.home) ai.goal = [own.x, own.y - 30];
         else if (ai.role === 1 || !ai.los) ai.goal = [ef.x, ef.y - 30];
       }
@@ -528,7 +530,7 @@ class Game {
     if (Math.abs(dx) > 26) mx = Math.sign(dx);
     let jet = false;
     if (gy < p.y - 50) jet = true;
-    if (mx && overlapsSolid(S, p.x + mx * 22, p.y + 6, PW, PH - 16)) jet = true;
+    if (mx && gHit(this.map, p.x + mx * 22, p.y + 6, PW, PH - 18)) jet = true;
     if (mx && Math.abs(p.x - ai.lastX) < 1.5) { ai.stuckT += dt; if (ai.stuckT > 0.5) { ai.unstick = 0.7; ai.stuckT = 0; } } else ai.stuckT = 0;
     ai.lastX = p.x;
     if (ai.unstick > 0) { ai.unstick -= dt; jet = true; }

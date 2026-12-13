@@ -356,7 +356,7 @@ function clientOnMsg(m) {
     $('#lcode').textContent = m.code || S.code; renderLobby(); return;
   }
   if (m.gid !== S.gid) { // new match
-    S.gid = m.gid; S.cmap = MAP_BY_ID[m.cfg.map]; S.buf = []; S.offs = []; S.me = newBody(S.myId); S.shots = []; S.pickN = 0; resetLocalFx(); S.lastEv = 0;
+    S.gid = m.gid; S.cmap = terrain(MAP_BY_ID[m.cfg.map]); S.buf = []; S.offs = []; S.me = newBody(S.myId); S.shots = []; S.pickN = 0; resetLocalFx(); S.lastEv = 0;
   }
   // clock offset (min over recent)
   const off = t - m.tm; S.offs.push([t, off]); while (S.offs.length && t - S.offs[0][0] > 3) S.offs.shift();
@@ -713,7 +713,7 @@ function frame(nowMs) {
     if (S.role === 'client') {}
     else if (!S.paused) { const p = mySelf(); if (p) p.ang = inp.ang; const ip = applyAim(inp); if (ip.reload && p && !p.dead) sfxReload(); S.game.tick(TICK, S.myId, ip); hostSend(); }
   }
-  if (S.role === 'client') stepBullets(S.cBullets, dt * ((S.cfg && S.cfg.speed) || 0.75), S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxImpact(x, y, t));
+  if (S.role === 'client') stepBullets(S.cBullets, dt * ((S.cfg && S.cfg.speed) || 0.75), S.cmap, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxImpact(x, y, t));
   S.alpha = clamp(acc / TICK, 0, 1);
   if (acc > TICK * 3) acc = 0; // fell far behind: drop backlog instead of speeding up
   perfWatch(dt);
