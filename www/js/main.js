@@ -15,8 +15,20 @@ const S = {
   me: null, buf: [], info: new Map(), cBullets: [], cmap: null, gid: 0, off: null, offs: [], lastSnap: null, shots: [], pickN: 0, sendT: 0, joined: false,
   lobbyRo: [], helloTimer: 0, deathAt: 0, killer: 0, view: null, tickN: 0,
 };
-SND.on = localStorage.getItem('jr_snd') !== '0';
-R.lowFx = localStorage.getItem('jr_low') === '1';
+S.prof.costume = fixCostume(S.prof.costume);
+const SET_DEF = { stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
+  quality: 'auto', zoom: 'normal', shake: true, fps: false, names: true, weather: true, dmg: true, vol: 0.7, snd: true, ping: true };
+const SET = Object.assign({}, SET_DEF, JSON.parse(localStorage.getItem('jr_set') || '{}'));
+if (localStorage.getItem('jr_snd') === '0') SET.snd = false;
+function applySettings() {
+  SND.on = SET.snd; if (SND.master) SND.master.gain.value = SET.vol * 0.8;
+  R.lowFx = SET.quality === 'low';
+  R.dprCap = { low: 1, medium: 1.5, high: 2, ultra: 3, auto: 2 }[SET.quality] || 2;
+  Object.assign(R.opt, { names: SET.names, shake: SET.shake, weather: SET.weather, dmg: SET.dmg, zoom: { near: 1.25, normal: 1, far: 0.8 }[SET.zoom] || 1,
+    stickScale: { S: 0.82, M: 1, L: 1.22 }[SET.stick] || 1, lefty: SET.lefty, btnAlpha: SET.btnAlpha, fireMode: SET.fireMode, fireAt: SET.fireAt });
+  if (R.cv) resizeRender();
+}
+function saveSettings() { localStorage.setItem('jr_set', JSON.stringify(SET)); applySettings(); }
 
 // ---------------- screens ----------------
 function show(id) {
@@ -40,7 +52,68 @@ function buildMenus() {
     b.onclick = () => { S.cfg.map = m.id; refreshSetup(); }; mp.appendChild(b);
   }
 }
-function markSw() { document.querySelectorAll('#swatches .sw').forEach((b, i) => b.classList.toggle('on', SUIT_COLORS[i] === S.prof.color)); }
+function markSw() { document.querySelectorAll('#swatches .sw').forEach((b, i) => b.classList.toggle('on', SUIT_COLORS[i] === S.prof.color)); renderCustom(); }
+const CTABS = [['hat', 'Head', 0], ['face', 'Face', 1], ['body', 'Outfit', 2], ['pack', 'Jetpack', 3], ['skin', 'Skin', 4], ['colour', 'Colours', 5]];
+let ctab = 'hat';
+function renderCustom() {
+  const tabs = $('#ctabs'); if (!tabs) return;
+  tabs.innerHTML = CTABS.map(t => '<button class="seg' + (t[0] === ctab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>').join('');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { ctab = b.dataset.t; renderCustom(); });
+  const box = $('#copts'), c = S.prof.costume; let html = '';
+  $('#swwrap').style.display = ctab === 'colour' ? '' : 'none';
+  if (ctab === 'skin') html = SKINS.map((col, i) => '<button class="sw' + (c[4] === i ? ' on' : '') + '" data-i="' + i + '" style="background:' + col + '"></button>').join('');
+  else if (ctab === 'colour') html = '<div class="lbl">Accent colour</div>' + ACCENTS.map((col, i) => '<button class="sw' + (c[5] === i ? ' on' : '') + '" data-i="' + i + '" style="background:' + col + '"></button>').join('');
+  else { const idx = CTABS.find(t => t[0] === ctab)[2]; html = PARTS[ctab].map((n, i) => '<button class="chip' + (c[idx] === i ? ' on' : '') + '" data-i="' + i + '">' + n + '</button>').join(''); }
+  box.innerHTML = html;
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { const idx = CTABS.find(t => t[0] === ctab)[2]; S.prof.costume[idx] = +b.dataset.i; renderCustom(); });
+  $('#cname').textContent = PARTS.hat[c[0]] + ' · ' + PARTS.body[c[2]] + ' · ' + PARTS.pack[c[3]];
+}
+
+// ---- settings UI (built from a schema)
+const SCHEMA = {
+  Controls: [
+    ['stick', 'Joystick size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']]],
+    ['stickType', 'Joystick position', [['float', 'Follows thumb'], ['fixed', 'Fixed']]],
+    ['fireMode', 'Shooting', [['auto', 'Push aim stick'], ['button', 'Fire button']]],
+    ['fireAt', 'Shoot when aim stick is pushed', 'range', 0.25, 0.9, 0.05, v => Math.round(v * 100) + '%'],
+    ['aimAssist', 'Aim assist', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
+    ['lefty', 'Left-handed (swap sticks)', 'toggle'],
+    ['btnAlpha', 'Button visibility', 'range', 0.15, 1, 0.05, v => Math.round(v * 100) + '%'],
+    ['vib', 'Vibrate when hit', 'toggle'],
+  ],
+  Graphics: [
+    ['quality', 'Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]],
+    ['zoom', 'Camera', [['near', 'Close'], ['normal', 'Normal'], ['far', 'Wide']]],
+    ['shake', 'Screen shake', 'toggle'], ['weather', 'Weather (snow, rain)', 'toggle'], ['names', 'Player names', 'toggle'], ['dmg', 'Damage numbers', 'toggle'], ['fps', 'Show FPS', 'toggle'],
+  ],
+  Sound: [['snd', 'Sound', 'toggle'], ['vol', 'Volume', 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%']],
+  Online: [['ping', 'Show ping', 'toggle'], ['relay', 'Cloud server address', 'text']],
+};
+let stab = 'Controls';
+function renderSettings() {
+  $('#stabs').innerHTML = Object.keys(SCHEMA).map(k => '<button class="seg' + (k === stab ? ' on' : '') + '" data-t="' + k + '">' + k + '</button>').join('');
+  $('#stabs').querySelectorAll('button').forEach(b => b.onclick = () => { stab = b.dataset.t; renderSettings(); });
+  const box = $('#sbody'); box.innerHTML = '';
+  for (const it of SCHEMA[stab]) {
+    const [key, label, kind] = it, row = document.createElement('div'); row.className = 'srow';
+    if (key === 'relay') {
+      row.innerHTML = '<label class="f">' + label + '<input type="text" id="relay" placeholder="e.g. jet-raiders.onrender.com" autocomplete="off" autocapitalize="off"></label><p class="small-note">Only for “Cloud server” matches.</p>';
+      box.appendChild(row); const inp = row.querySelector('input'); inp.value = localStorage.getItem('jr_relay') || ''; inp.onchange = () => localStorage.setItem('jr_relay', inp.value.trim()); continue;
+    }
+    if (Array.isArray(kind)) {
+      row.innerHTML = '<div class="lbl">' + label + '</div><div class="segs">' + kind.map(([v, n]) => '<button class="seg' + (SET[key] === v ? ' on' : '') + '" data-v="' + v + '">' + n + '</button>').join('') + '</div>';
+      row.querySelectorAll('button').forEach(b => b.onclick = () => { const v = kind.find(k => String(k[0]) === b.dataset.v)[0]; SET[key] = v; saveSettings(); renderSettings(); });
+    } else if (kind === 'toggle') {
+      row.innerHTML = '<label class="chk"><input type="checkbox"' + (SET[key] ? ' checked' : '') + '> ' + label + '</label>';
+      row.querySelector('input').onchange = (e) => { SET[key] = e.target.checked; saveSettings(); };
+    } else if (kind === 'range') {
+      const [, , , mn, mx, st, fmt] = it;
+      row.innerHTML = '<div class="lbl">' + label + ' <b>' + fmt(SET[key]) + '</b></div><input type="range" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + SET[key] + '">';
+      const r = row.querySelector('input'), lb = row.querySelector('b'); r.oninput = () => { SET[key] = +r.value; lb.textContent = fmt(SET[key]); saveSettings(); };
+    }
+    box.appendChild(row);
+  }
+}
 function saveProf() { S.prof.name = ($('#pname').value || 'Raider').slice(0, 14); localStorage.setItem('jr_prof', JSON.stringify(S.prof)); }
 
 function opt(sel, vals, cur, fmt) { const e = $(sel); e.innerHTML = vals.map(v => '<option value="' + v + '"' + (v == cur ? ' selected' : '') + '>' + fmt(v) + '</option>').join(''); }
@@ -73,15 +146,12 @@ function wireUI() {
   $('#b_host').onclick = () => { S.setupFor = 'host'; refreshSetup(); show('setup'); };
   $('#b_join').onclick = () => { $('#jcode').value = ''; status('#jstatus', ''); document.querySelectorAll('#jnet .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net)); show('join'); };
   $('#b_custom').onclick = () => { $('#pname').value = S.prof.name; markSw(); show('custom'); };
-  $('#b_settings').onclick = () => { $('#relay').value = localStorage.getItem('jr_relay') || ''; $('#snd').checked = SND.on; $('#low').checked = R.lowFx; show('settings'); };
+  $('#b_settings').onclick = () => { renderSettings(); show('settings'); };
+  $('#c_rand').onclick = () => { S.prof.costume = randomCostume(); S.prof.color = SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0]; markSw(); };
   document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (S.setupFor === 'lobby' && b.closest('#setup')) { show('lobby'); return; } show('menu'); });
-  $('#c_prev').onclick = () => { S.prof.costume = (S.prof.costume + COSTUMES.length - 1) % COSTUMES.length; };
-  $('#c_next').onclick = () => { S.prof.costume = (S.prof.costume + 1) % COSTUMES.length; };
-  $('#c_save').onclick = () => { saveProf(); show('menu'); };
-  $('#s_save').onclick = () => {
-    localStorage.setItem('jr_relay', $('#relay').value.trim()); SND.on = $('#snd').checked; localStorage.setItem('jr_snd', SND.on ? '1' : '0');
-    R.lowFx = $('#low').checked; localStorage.setItem('jr_low', R.lowFx ? '1' : '0'); resizeRender(); show('menu');
-  };
+  $('#c_save').onclick = () => { saveProf(); $('#mname').textContent = S.prof.name; show('menu'); };
+  $('#s_save').onclick = () => { const r = $('#relay'); if (r) localStorage.setItem('jr_relay', r.value.trim()); saveSettings(); show('menu'); };
+  $('#s_reset').onclick = () => { Object.assign(SET, SET_DEF); saveSettings(); renderSettings(); };
   document.querySelectorAll('#netseg .seg').forEach(b => b.onclick = () => { S.net = b.dataset.k; refreshSetup(); });
   document.querySelectorAll('#jnet .seg').forEach(b => b.onclick = () => { S.net = b.dataset.k; document.querySelectorAll('#jnet .seg').forEach(x => x.classList.toggle('on', x === b)); });
   $('#setupgo').onclick = () => {
@@ -122,7 +192,7 @@ function makeGame(humans) {
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (let i = 0; i < Math.min(c.bots, 12 - list.length); i++) {
     let team = ''; if (M.teams) { team = teamCount.r <= teamCount.b ? 'r' : 'b'; teamCount[team]++; }
-    g.addPlayer(100 + i, { name: names[i % names.length], costume: (Math.random() * COSTUMES.length) | 0, color: SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0], team, bot: true, skill: c.skill });
+    g.addPlayer(100 + i, { name: names[i % names.length], costume: randomCostume(), color: SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0], team, bot: true, skill: c.skill });
   }
   g.onEvent = (e) => handleEvent(e, true);
   return g;
@@ -161,7 +231,7 @@ function hostOnMsg(cid, m) {
     if (!r) {
       const cnt = { r: 0, b: 0 }; for (const x of S.roster.values()) if (x.team) cnt[x.team]++;
       r = { id: cid, team: cnt.r <= cnt.b ? 'r' : 'b' }; S.roster.set(cid, r);
-      r.name = String(m.name || 'Raider').slice(0, 14); r.costume = (m.costume | 0) % COSTUMES.length; r.color = SUIT_COLORS.indexOf(m.color) >= 0 ? m.color : SUIT_COLORS[0];
+      r.name = String(m.name || 'Raider').slice(0, 14); r.costume = fixCostume(m.costume); r.color = SUIT_COLORS.indexOf(m.color) >= 0 ? m.color : SUIT_COLORS[0];
       pushFeed(r.name + ' joined');
       if (S.game && S.game.phase === 'play' && !S.game.players.has(cid)) {
         const M = S.game.mode; let team = '';
@@ -171,6 +241,7 @@ function hostOnMsg(cid, m) {
       renderLobby();
     }
   } else if (m.t === 'in') { if (S.game) S.game.onInput(S.game.players.get(cid), m); }
+  else if (m.t === 'pi') Net.sendTo(cid, { t: 'po', c: m.c });
   else if (m.t === 'team') { const r = S.roster.get(cid); if (r && !S.game) { r.team = r.team === 'r' ? 'b' : 'r'; renderLobby(); } }
   else if (m.t === 'bye') { Net.kick(cid); Net.onLeave(cid); }
 }
@@ -223,6 +294,7 @@ function newBody(id) {
 }
 
 function clientOnMsg(m) {
+  if (m && m.t === 'po') { const rtt = (now() - m.c) * 1000; S.ping = Math.round(S.ping == null ? rtt : S.ping * 0.7 + rtt * 0.3); return; }
   if (!m || m.t !== 's') return;
   const t = now();
   if (!S.joined) { S.joined = true; S.myId = m.you; }
@@ -271,7 +343,7 @@ function interpView(rt) {
   for (const e of b.p) {
     if (e[0] === S.myId) continue;
     const o = a.pm.get(e[0]) || e, inf = S.info.get(e[0]) || { name: '?', costume: 0, color: '#888', team: '' };
-    const p = { id: e[0], x: lerp(o[1], e[1], k), y: lerp(o[2], e[2], k), vx: e[3], vy: e[4], ang: lerpAng(o[5], e[5], k), jet: !!e[6], hp: e[7], dead: !!e[8], slot: e[9], inv: [WEAPON_KEYS[e[10]], WEAPON_KEYS[e[11]]], prot: !!e[12],
+    const p = { id: e[0], x: lerp(o[1], e[1], k), y: lerp(o[2], e[2], k), vx: e[3], vy: e[4], ang: lerpAng(o[5], e[5], k), jet: !!e[6], hp: e[7], dead: !!e[8], slot: e[9], inv: [WEAPON_KEYS[e[10]], WEAPON_KEYS[e[11]]], prot: !!e[12], cr: !!e[15],
       name: inf.name, costume: inf.costume, color: inf.color, team: inf.team, onGround: Math.abs(e[4]) < 1 };
     const prev = S.walkMap || (S.walkMap = new Map()); p.walk = (prev.get(p.id) || 0) + Math.abs(p.vx) / 28 / 60; prev.set(p.id, p.walk);
     players.push(p);
@@ -288,6 +360,7 @@ function clientTick(dt, inp) {
     if (sh) {
       S.shots.push(Object.assign({ at: now() }, sh));
       R.flashes.set(me.id, R.t);
+      if (sh.w !== 'nade' && !WEAPONS[sh.w].beam && !WEAPONS[sh.w].rocket) fxCasing(sh.x, sh.y, sh.a);
       if (sh.w === 'nade') sfxShot('nade');
       else { sfxShot(sh.w); if (!WEAPONS[sh.w].rocket) for (const b of makeBullets(sh, me.id, myTeam(), false)) S.cBullets.push(b); }
     }
@@ -297,7 +370,8 @@ function clientTick(dt, inp) {
   S.sendT++;
   if (S.sendT % 2 === 0) {
     const t = now(); S.shots = S.shots.filter(s => t - s.at < 0.6);
-    Net.send({ t: 'in', x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, vx: Math.round(me.vx), vy: Math.round(me.vy), a: +me.ang.toFixed(3), f: me.face, j: me.jet ? 1 : 0, sl: me.slot, sn: me.spawnN, fu: Math.round(me.fuel), pk: S.pickN,
+    if (S.sendT % 60 === 0) Net.send({ t: 'pi', c: now() });
+    Net.send({ t: 'in', cr: me.cr ? 1 : 0, x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, vx: Math.round(me.vx), vy: Math.round(me.vy), a: +me.ang.toFixed(3), f: me.face, j: me.jet ? 1 : 0, sl: me.slot, sn: me.spawnN, fu: Math.round(me.fuel), pk: S.pickN,
       sh: S.shots.map(s => ({ n: s.n, x: s.x, y: s.y, a: s.a, w: s.w, s: s.s })) });
   }
 }
@@ -319,6 +393,7 @@ function handleEvent(e, isHost) {
   switch (e.k) {
     case 'b': {
       R.flashes.set(e.o, R.t);
+      if ((e.o !== me || isHost) && !e.r && !WEAPONS[e.w].beam && Math.abs(e.x - R.cam.x) < 900) fxCasing(e.x, e.y, e.a);
       if (e.o !== me) { sfxShot(e.w, volAt(e.x, e.y) * 0.8); if (!isHost && !e.r) for (const b of makeBullets(e, e.o, teamOf(e.o), false)) S.cBullets.push(b); }
       else if (isHost) sfxShot(e.w);
       break;
@@ -327,15 +402,20 @@ function handleEvent(e, isHost) {
     case 'x': fxExplosion(e.x, e.y, e.r); sfxBoom(volAt(e.x, e.y)); { const d = Math.hypot(e.x - R.cam.x, e.y - R.cam.y); if (d < 700) R.shake = Math.max(R.shake, 14 * (1 - d / 700)); } break;
     case 'h':
       fxSparks(e.x, e.y + 20, 6, '#ff5a3a', 220);
-      if (e.a === me && e.v !== me) { R.hitMark = 0.18; R.hitHs = e.hs; sfxHit(e.hs); }
-      if (e.v === me) { sfxHurt(); S.hurtT = 0.35; }
+      if (e.a === me && e.v !== me) { R.hitMark = 0.18; R.hitHs = e.hs; sfxHit(e.hs); if (R.opt.dmg) fxText(e.x, e.y - 6, (e.hs ? '✦' : '') + e.d, e.hs ? '#ff5050' : '#ffe680'); }
+      if (e.v === me) { sfxHurt(); S.hurtT = 0.35; if (SET.vib && navigator.vibrate) try { navigator.vibrate(25); } catch (x) {} }
       break;
     case 'k': {
-      fxPoof(e.x, e.y, '#ddd');
+      { const vp = S.view && S.view.players.find(p => p.id === e.v); fxGibs(e.x, e.y, vp ? (vp.suit || vp.color) : '#888', e.c); }
       const a = nameOf(e.a), v = nameOf(e.v), w = WEAPONS[e.w] ? WEAPONS[e.w].name : e.w === 'nade' ? 'Grenade' : '';
       pushFeed(e.a === e.v ? v + (e.w === 'fall' ? ' fell off' : ' blew up') : a + ' ▸ ' + w + (e.hs ? ' ✦' : '') + ' ▸ ' + v, e.a === me || e.v === me);
-      if (e.v === me) { sfxDie(); S.deathAt = now(); S.killer = e.a; if (S.me) S.me.dead = true; }
-      if (e.a === me && e.v !== me) toast((e.hs ? 'HEADSHOT! ' : '') + 'You took down ' + v, '#ffd34a');
+      if (e.v === me) { sfxDie(); S.deathAt = now(); S.killer = e.a; S.streakN = 0; if (S.me) S.me.dead = true; if (SET.vib && navigator.vibrate) try { navigator.vibrate(120); } catch (x) {} }
+      if (e.a === me && e.v !== me) {
+        toast((e.hs ? 'HEADSHOT! ' : '') + 'You took down ' + v, '#ffd34a');
+        const t = now(); S.streakN = (t - (S.lastKillT || 0) < 4) ? (S.streakN || 1) + 1 : 1; S.lastKillT = t;
+        const names = { 2: 'DOUBLE KILL!', 3: 'TRIPLE KILL!', 4: 'MEGA KILL!', 5: 'UNSTOPPABLE!' };
+        if (S.streakN >= 2) { S.streak = names[Math.min(5, S.streakN)]; S.streakT = 2; sfxFlag(); }
+      }
       break;
     }
     case 'kb': if (!isHost && e.id === me && S.me && !S.me.dead) { S.me.vx += e.vx; S.me.vy += e.vy; } break;
@@ -370,11 +450,17 @@ function touchStart(ev) {
     if (inCirc(x, y, L.nade)) { IN.nade = true; continue; }
     if (inCirc(x, y, L.reload)) { IN.reload = true; continue; }
     if (S.canPick && inCirc(x, y, L.pick)) { IN.pick = true; continue; }
-    const st = x < R.W * 0.45 ? 'ls' : 'rs', s = IN[st];
+    if (SET.fireMode === 'button' && inCirc(x, y, L.fire)) { IN.fireId = t.identifier; IN.fireHeld = true; continue; }
+    const leftHalf = x < R.W * 0.45, rightHalf = x > R.W * 0.55;
+    let st = null;
+    if (SET.lefty) st = rightHalf ? 'ls' : leftHalf ? 'rs' : null; else st = leftHalf ? 'ls' : rightHalf ? 'rs' : null;
+    if (!st) continue;
+    const s = IN[st], base = st === 'ls' ? L.lstick : L.rstick;
     if (s.active) continue;
-    s.active = true; s.id = t.identifier; s.ox = x; s.oy = y; s.dx = 0; s.dy = 0;
-    if (st === 'rs') { const L2 = L.rstick; s.ox = clamp(x, L2.r, R.W - L2.r); s.oy = clamp(y, R.H * 0.3, R.H - L2.r * 0.7); }
-    else { s.ox = clamp(x, L.lstick.r * 0.8, R.W * 0.45); s.oy = clamp(y, R.H * 0.3, R.H - L.lstick.r * 0.7); }
+    if (SET.stickType === 'fixed' && Math.hypot(x - base.x, y - base.y) > base.r * 1.8) continue;
+    s.active = true; s.id = t.identifier; s.dx = 0; s.dy = 0;
+    if (SET.stickType === 'fixed') { s.ox = base.x; s.oy = base.y; }
+    else { s.ox = clamp(x, base.r * 0.8, R.W - base.r * 0.8); s.oy = clamp(y, R.H * 0.3, R.H - base.r * 0.7); }
     IN.tid.set(t.identifier, st);
     touchMoveOne(t);
   }
@@ -389,7 +475,8 @@ function touchMoveOne(t) {
 }
 function touchMove(ev) { if (!document.body.classList.contains('ingame')) return; ev.preventDefault(); for (const t of ev.changedTouches) touchMoveOne(t); }
 function touchEnd(ev) {
-  for (const t of ev.changedTouches) { const st = IN.tid.get(t.identifier); if (st) { const s = IN[st]; s.active = false; s.dx = 0; s.dy = 0; IN.tid.delete(t.identifier); } }
+  for (const t of ev.changedTouches) {
+    if (t.identifier === IN.fireId) { IN.fireHeld = false; IN.fireId = null; } const st = IN.tid.get(t.identifier); if (st) { const s = IN[st]; s.active = false; s.dx = 0; s.dy = 0; IN.tid.delete(t.identifier); } }
 }
 
 function readInput() {
@@ -398,19 +485,36 @@ function readInput() {
     const l = IN.ls, ax = Math.abs(l.dx);
     if (ax > 0.14) mx = Math.sign(l.dx) * clamp((ax - 0.14) / 0.46, 0, 1);
     if (l.dy < -0.22) jet = clamp((-l.dy - 0.22) / 0.58, 0.25, 1);   // analog thrust: push further = fly harder
-    const r = IN.rs; fire = r.active && Math.hypot(r.dx, r.dy) > 0.5;
+    IN.crouch = l.active && l.dy > 0.55 && ax < 0.5;
+    const r = IN.rs;
+    fire = SET.fireMode === 'button' ? !!IN.fireHeld : (r.active && Math.hypot(r.dx, r.dy) > SET.fireAt);
+    if (r.active && SET.aimAssist) IN.aim = assistAim(IN.aim, SET.aimAssist === 2 ? 0.16 : 0.08);
   }
   if (k.KeyA || k.ArrowLeft) mx = -1; if (k.KeyD || k.ArrowRight) mx = 1;
   if (k.KeyW || k.Space || k.ArrowUp) jet = true;
+  if (k.KeyS || k.ArrowDown || k.ControlLeft) IN.crouch = true; else if (!IN.touch) IN.crouch = false;
   if (!IN.touch) {
     const p = mySelf();
     if (p) { const [sx, sy] = worldToScreen(p.x + PW / 2, p.y + 21); IN.aim = Math.atan2(IN.my - sy, IN.mx - sx); }
     fire = fire || IN.mdown;
   }
-  const inp = { mx, jet, fire, swap: IN.swap, nade: IN.nade, reload: IN.reload, pick: IN.pick, ang: IN.aim };
+  const inp = { mx, jet, fire, cr: !!IN.crouch, swap: IN.swap, nade: IN.nade, reload: IN.reload, pick: IN.pick, ang: IN.aim };
   IN.swap = IN.nade = IN.reload = IN.pick = false;
   return inp;
 }
+
+function assistAim(a, maxA) {
+  const V = S.view, me = mySelf(); if (!V || !me || me.dead) return a;
+  const cx = me.x + PW / 2, cy = me.y + 21; let best = null, bd = maxA;
+  for (const p of V.players) {
+    if (p.dead || p.id === S.myId || (V.teams && p.team === myTeamAny())) continue;
+    const d = Math.hypot(p.x + PW / 2 - cx, p.y + 22 - cy); if (d > 900) continue;
+    const pa = Math.atan2(p.y + 22 - cy, p.x + PW / 2 - cx); let df = pa - a; while (df > Math.PI) df -= 2 * Math.PI; while (df < -Math.PI) df += 2 * Math.PI;
+    if (Math.abs(df) < bd) { bd = Math.abs(df); best = df; }
+  }
+  return best == null ? a : a + best * 0.35;
+}
+function myTeamAny() { if (S.role === 'client') return myTeam(); const p = S.game && S.game.players.get(S.myId); return p ? p.team : ''; }
 
 function wireInput() {
   const cv = $('#cv');
@@ -579,6 +683,8 @@ function renderGame(dt) {
     hp: me ? me.hp : 0, fuel: src.fuel, inv: src.inv, slot: src.slot, ammo: src.ammo, reloading: src.reloadT > 0, nades: me ? (S.role === 'client' ? S.me.nades : src.nades) : 0,
     timeLeft: V.tl, teams: M.teams, ts: V.ts, myScore: myScore + (cfg.mode === 'ffa' ? ' / ' + cfg.limit : ''), players: V.players, me: S.myId, flags: V.flags, feed: S.feed,
     msg, toast: S.toast, toastCol: S.toastCol, touch: IN.touch, ls: IN.ls, rs: IN.rs, dead: !me || me.dead, canPick,
+    fps: SET.fps ? S.fps : 0, ping: SET.ping && S.role === 'client' ? (S.ping || 0) : null, firing: !!IN.fireHeld,
+    streak: (S.streakT > 0 ? (S.streakT -= dt, S.streak) : ''),
     aimX: aimP.x + PW / 2 + Math.cos(aimP.ang) * 140, aimY: aimP.y + 21 + Math.sin(aimP.ang) * 140, showAll: cfg.mode === 'ffa' || cfg.mode === 'surv',
   });
 }
@@ -586,7 +692,8 @@ function renderGame(dt) {
 // auto quality: if the phone can't keep up, lower resolution and effects
 const PERF = { t: 0, n: 0, slow: 0, done: false };
 function perfWatch(dt) {
-  if (PERF.done || R.lowFx) return;
+  S.fpsAcc = (S.fpsAcc || 0) + dt; S.fpsN = (S.fpsN || 0) + 1; if (S.fpsAcc >= 0.5) { S.fps = Math.round(S.fpsN / S.fpsAcc); S.fpsAcc = 0; S.fpsN = 0; }
+  if (PERF.done || R.lowFx || SET.quality !== 'auto') return;
   PERF.t += dt; PERF.n++;
   if (PERF.t >= 2) { const avg = PERF.t / PERF.n; if (avg > 0.024) PERF.slow++; else PERF.slow = 0; PERF.t = 0; PERF.n = 0;
     if (PERF.slow >= 2) { R.lowFx = true; resizeRender(); PERF.done = true; toast('Switched to smooth mode for this phone', '#9fe0ff'); } }
@@ -649,7 +756,7 @@ function drawMenuBg(dt) {
 
 // ---------------- boot ----------------
 window.addEventListener('load', () => {
-  initRender($('#cv'));
+  initRender($('#cv')); applySettings();
   buildMenus(); wireUI(); wireInput(); refreshSetup();
   $('#mname').textContent = S.prof.name;
   show('menu');

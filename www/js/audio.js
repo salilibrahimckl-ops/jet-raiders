@@ -6,7 +6,7 @@ function sndInit() {
   if (SND.ac) { if (SND.ac.state === 'suspended') SND.ac.resume(); return; }
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
-    SND.ac = ac; SND.master = ac.createGain(); SND.master.gain.value = 0.5; SND.master.connect(ac.destination);
+    SND.ac = ac; SND.master = ac.createGain(); SND.master.gain.value = (typeof SET !== 'undefined' ? SET.vol : 0.7) * 0.8; SND.master.connect(ac.destination);
     const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     SND.noise = b;

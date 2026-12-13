@@ -8,15 +8,17 @@ function overlapsSolid(solids, x, y, w, h) {
 }
 
 function stepBody(p, inp, dt, map) {
-  const g = 1800 * map.grav, jetA = g * 1.8;
-  const target = clamp(inp.mx, -1, 1) * 300;
-  p.vx = approach(p.vx, target, (p.onGround ? 2800 : 2100) * dt);
+  const g = 1650 * map.grav, jetA = g * 2.05;
+  p.cr = !!(inp.cr && p.onGround);
+  const target = clamp(inp.mx, -1, 1) * (p.cr ? 150 : 330);
+  p.vx = approach(p.vx, target, (p.onGround ? 3400 : 2400) * dt);
   const jt = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
   p.jet = jt > 0.05;
-  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 40 * jt * dt); if (p.vy > 0) p.vy *= (1 - 2.5 * jt * dt); }
-  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 70 : 9) * dt);
+  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 48 * jt * dt); if (p.vy > 0) p.vy *= (1 - 4 * jt * dt); }
+  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 95 : 7) * dt);
   p.vy += g * dt;
-  if (p.vy < -620) p.vy = approach(p.vy, -620, 3000 * dt);
+  if (p.vy < -680) p.vy = approach(p.vy, -680, 3000 * dt);
+  if (p.vy > 1000) p.vy = 1000;
   p.vx = clamp(p.vx, -1100, 1100); p.vy = clamp(p.vy, -1100, 1100);
   const S = map.solids;
   // horizontal
@@ -45,7 +47,7 @@ function stepBody(p, inp, dt, map) {
 
 function muzzle(p) {
   const W = WEAPONS[p.inv[p.slot]] || WEAPONS.pistol;
-  const cx = p.x + PW / 2, cy = p.y + 21, L = 10 + W.len;
+  const cx = p.x + PW / 2, cy = p.y + (p.cr ? 29 : 21), L = 10 + W.len;
   return [cx + Math.cos(p.ang) * L, cy + Math.sin(p.ang) * L, cx, cy];
 }
 
@@ -65,7 +67,7 @@ function fireLogic(p, inp, dt) {
       p.ammo[p.slot]--; p.cool = W.rate;
       if (p.ammo[p.slot] === 0) p.reloadT = W.reload;
       const m = muzzle(p);
-      return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0 };
+      return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0, c: p.cr ? 1 : 0 };
     } else if (p.reloadT <= 0) p.reloadT = W.reload;
   }
   return null;
@@ -75,7 +77,7 @@ function makeBullets(shot, owner, team, real) {
   const W = WEAPONS[shot.w], r = rng(shot.s), out = [];
   const L = 10 + W.len;
   for (let i = 0; i < W.pellets; i++) {
-    const a = shot.a + (r() - 0.5) * 2 * W.spread;
+    const a = shot.a + (r() - 0.5) * 2 * W.spread * (shot.c ? 0.55 : 1);
     const sp = W.speed * (W.pellets > 1 ? 0.85 + r() * 0.3 : 1);
     out.push({ x: shot.x, y: shot.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: W.range / W.speed, dmg: W.dmg, owner, team, w: shot.w, real,
       sx: shot.x + Math.cos(a) * L, sy: shot.y + Math.sin(a) * L, age: 0 });
@@ -92,13 +94,14 @@ function stepBullets(list, dt, solids, targets, teams, cb) {
     for (const r of solids) { const t = segRect(b.x, b.y, x1, y1, r[0], r[1], r[2], r[3]); if (t >= 0 && t < tBest) { tBest = t; hitR = r; } }
     for (const p of targets) {
       if (p.dead || p.id === b.owner || (teams && b.team && p.team === b.team)) continue;
-      const t = segRect(b.x, b.y, x1, y1, p.x, p.y, PW, PH);
+      const top = p.cr ? 12 : 0;
+      const t = segRect(b.x, b.y, x1, y1, p.x, p.y + top, PW, PH - top);
       if (t >= 0 && t < tBest) { tBest = t; victim = p; }
     }
     b.age += dt;
     if (tBest <= 1) {
       const hx = b.x + (x1 - b.x) * tBest, hy = b.y + (y1 - b.y) * tBest;
-      if (victim) cb('p', b, hx, hy, victim, hy < victim.y + 14);
+      if (victim) cb('p', b, hx, hy, victim, hy < victim.y + (victim.cr ? 26 : 14));
       else cb('w', b, hx, hy);
       list.splice(i, 1); continue;
     }
@@ -262,7 +265,7 @@ class Game {
     if (m.sh) for (const sh of m.sh) if (sh.n > p.lastShotN) { p.lastShotN = sh.n; if (m.sn === p.spawnN) this.applyShot(p, sh); }
     if (p.dead || m.sn !== p.spawnN) return;
     p.x = clamp(+m.x || 0, -20, this.map.W); p.y = clamp(+m.y || 0, -400, this.map.H + 300);
-    p.vx = +m.vx || 0; p.vy = +m.vy || 0; p.ang = +m.a || 0; p.face = m.f || 1; p.jet = !!m.j; p.slot = m.sl ? 1 : 0; p.fuel = m.fu || 0;
+    p.vx = +m.vx || 0; p.vy = +m.vy || 0; p.ang = +m.a || 0; p.face = m.f || 1; p.jet = !!m.j; p.slot = m.sl ? 1 : 0; p.fuel = m.fu || 0; p.cr = !!m.cr;
     if (m.pk > p.pickN) { p.pickN = m.pk; this.doPick(p); }
   }
 
@@ -465,7 +468,7 @@ class Game {
     const r = Math.round, WI = (k) => WEAPON_KEYS.indexOf(k);
     const s = { t: 's', gid: this.gid, ph: this.phase, tl: Math.max(0, r(this.left)), ts: [this.ts.r, this.ts.b], cfg: this.cfg, you: forId };
     s.p = [];
-    for (const p of this.players.values()) s.p.push([p.id, r(p.x), r(p.y), r(p.vx), r(p.vy), +p.ang.toFixed(2), p.jet ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, p.slot, WI(p.inv[0]), WI(p.inv[1]), p.prot > 0 ? 1 : 0, p.spawnN, p.nades]);
+    for (const p of this.players.values()) s.p.push([p.id, r(p.x), r(p.y), r(p.vx), r(p.vy), +p.ang.toFixed(2), p.jet ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, p.slot, WI(p.inv[0]), WI(p.inv[1]), p.prot > 0 ? 1 : 0, p.spawnN, p.nades, p.cr ? 1 : 0]);
     if (full) s.info = [...this.players.values()].map(p => [p.id, p.name, p.costume, p.color, p.team, p.bot ? 1 : 0, p.k, p.d, p.cap, p.elim ? 1 : 0, p.dead ? Math.ceil(p.respawnT) : 0]);
     s.pr = this.projs.map(q => [q.id, q.type, r(q.x), r(q.y), r(q.vx), r(q.vy)]);
     s.pu = this.pickups.map(k => [k.id, k.x, k.y, k.kind === 'hp' ? -1 : WI(k.w), k.active ? 1 : 0]);

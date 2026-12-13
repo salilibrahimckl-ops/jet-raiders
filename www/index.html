@@ -34,6 +34,18 @@
   .big:disabled { opacity: 0.6; }
   .mid { background: rgba(255,255,255,0.1); border: 1px solid var(--line); font-weight: 700; padding: 12px 16px; border-radius: 12px; font-size: 15px; }
   .mid:active { background: rgba(255,255,255,0.2); }
+  .cgrid { display: grid; grid-template-columns: 200px 1fr; gap: 18px; align-items: start; }
+  .cgrid .profile input { text-align: center; }
+  .copts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; max-height: 40vh; overflow-y: auto; }
+  .chip { background: rgba(255,255,255,0.08); border: 1px solid var(--line); padding: 8px 11px; border-radius: 20px; font-weight: 700; font-size: 13px; }
+  .chip.on { background: var(--acc); color: #1b0f00; border-color: var(--acc); }
+  .lbl { color: var(--dim); font-size: 12px; font-weight: 700; margin: 8px 0 6px; width: 100%; }
+  .lbl b { color: var(--ink); float: right; }
+  .srow { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  #stabs { margin-bottom: 6px; }
+  #sbody { max-height: 58vh; overflow-y: auto; }
+  input[type=range] { width: 100%; accent-color: var(--acc); height: 28px; }
+  @media (max-width: 600px) { .cgrid { grid-template-columns: 1fr; } }
   #b_update.new { background: #1fa66a; border-color: #4be39a; color: #fff; animation: pulse 1.6s infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(75,227,154,0.25); } }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -129,14 +141,21 @@
 </section>
 
 <section class="screen" id="custom">
-  <div class="panel narrow">
-    <h2>Your Raider</h2>
-    <div class="profile">
-      <div class="cost"><button id="c_prev">‹</button><canvas id="preview" width="320" height="400"></canvas><button id="c_next">›</button></div>
-      <b id="cname"></b>
+  <div class="panel">
+    <div class="cgrid">
+      <div class="profile">
+        <canvas id="preview" width="320" height="400"></canvas>
+        <b id="cname" class="small-note"></b>
+        <input type="text" id="pname" maxlength="14" placeholder="Your name">
+        <button class="mid" id="c_rand">🎲 Random look</button>
+      </div>
+      <div>
+        <h2>Your Raider</h2>
+        <div class="segs" id="ctabs"></div>
+        <div id="copts" class="copts"></div>
+        <div id="swwrap"><div class="lbl">Suit colour</div><div class="sws" id="swatches"></div></div>
+      </div>
     </div>
-    <label class="f" style="margin:10px 0">Name<input type="text" id="pname" maxlength="14"></label>
-    <div class="sws" id="swatches"></div>
     <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="c_save">Save</button></div>
   </div>
 </section>
@@ -194,11 +213,9 @@
 <section class="screen" id="settings">
   <div class="panel narrow">
     <h2>Settings</h2>
-    <label class="f">Cloud server address (only for “Cloud server” matches)<input type="text" id="relay" placeholder="e.g. jet-raiders.onrender.com" autocomplete="off" autocapitalize="off"></label>
-    <p class="small-note">Leave empty if you opened the game from your own cloud server’s web address.</p>
-    <label class="chk"><input type="checkbox" id="snd"> Sound</label>
-    <label class="chk"><input type="checkbox" id="low"> Battery saver graphics (smoother on older phones)</label>
-    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="s_save">Save</button></div>
+    <div class="segs" id="stabs"></div>
+    <div id="sbody"></div>
+    <div class="foot"><button class="mid" id="s_reset">Reset</button><button class="big" id="s_save">Done</button></div>
   </div>
 </section>
 
@@ -215,7 +232,7 @@
   <div class="panel narrow" style="text-align:center">
     <h2 id="pausehint">Paused</h2>
     <div class="btns"><button class="big" id="p_resume">Resume</button><button class="mid" id="p_leave">Leave match</button></div>
-    <p class="small-note" style="margin-top:12px">Controls — Left stick: move, push up to fly. Right stick: aim, push to the edge to shoot. Tap a weapon box to switch. 💣 grenade, ↻ reload, TAKE picks up a weapon.<br>Keyboard: A/D move · W/Space fly · mouse aim & click · Q switch · G grenade · R reload · E take · Tab scores</p>
+    <p class="small-note" style="margin-top:12px">Controls — Left stick: move, push up to fly (further = faster), pull down to crouch. Right stick: aim, push to the edge to shoot. Tap a weapon box to switch. 💣 grenade, ↻ reload, TAKE picks up a weapon.<br>Keyboard: A/D move · W/Space fly · S crouch · mouse aim & click · Q switch · G grenade · R reload · E take · Tab scores</p>
   </div>
 </section>
 

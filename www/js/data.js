@@ -17,8 +17,24 @@ const WEAPON_KEYS = Object.keys(WEAPONS);
 const PICKUP_POOL = ['smg', 'rifle', 'shotgun', 'laser', 'sniper', 'rocket', 'rifle', 'smg', 'shotgun'];
 const NADE = { dmg: 95, radius: 160, fuse: 1.9, count: 3 };
 
-const COSTUMES = ['Trooper', 'Ninja', 'Astro', 'Pirate', 'Robot', 'Cowboy', 'Viking', 'Royal', 'Chef', 'Shades', 'Cap', 'Gasmask'];
-const SUIT_COLORS = ['#3f8f4a', '#2f6fd6', '#d64a3a', '#e3a21a', '#8a4fd1', '#1fa6a0', '#e0659b', '#4a4a4a', '#e8e8e8', '#7a5a3a'];
+// Modular outfits (all original designs): costume = [hat, face, body, pack, skin, accent]
+const PARTS = {
+  hat: ['None', 'Combat Helmet', 'Beret', 'Ninja Hood', 'Space Helmet', 'Bandana', 'Robot Head', 'Cowboy Hat', 'Horned Helmet', 'Crown', 'Chef Hat', 'Spiky Hair', 'Cap', 'Kufi', 'Headphones', 'Samurai Helmet', 'Beanie', 'Mohawk', 'Top Hat', 'Visor Helmet'],
+  face: ['Plain', 'Shades', 'Goggles', 'Gas Mask', 'Beard', 'Moustache', 'Face Mask', 'Eyepatch', 'Cyber Eye', 'War Paint'],
+  body: ['Tactical Vest', 'Hoodie', 'Suit', 'Heavy Armor', 'Thobe', 'Tank Top', 'Space Suit', 'Ninja Gi', 'Jacket'],
+  pack: ['Classic Jet', 'Twin Rockets', 'Wing Jet', 'Barrel Pack', 'Neon Pack'],
+};
+const SKINS = ['#f6d1a8', '#eab889', '#cf9564', '#a6714a', '#74492c'];
+const ACCENTS = ['#2b2b2b', '#e9e9e9', '#d4a21c', '#c0392b', '#1f6fd1', '#27ae60', '#8e44ad', '#e67e22', '#16a3a3', '#ff4fa3'];
+const COSTUMES = PARTS.hat;
+function fixCostume(c) {
+  if (typeof c === 'number') return [clamp((c | 0) + 1, 0, PARTS.hat.length - 1), 0, 0, 0, 0, 0];
+  if (!Array.isArray(c)) return [1, 0, 0, 0, 0, 0];
+  const lim = [PARTS.hat.length, PARTS.face.length, PARTS.body.length, PARTS.pack.length, SKINS.length, ACCENTS.length];
+  return lim.map((n, i) => clamp((c[i] | 0), 0, n - 1));
+}
+function randomCostume() { return [PARTS.hat.length, PARTS.face.length, PARTS.body.length, PARTS.pack.length, SKINS.length, ACCENTS.length].map(n => (Math.random() * n) | 0); }
+const SUIT_COLORS = ['#3f8f4a', '#5b6b3a', '#2f6fd6', '#1c3f7a', '#d64a3a', '#e3a21a', '#8a4fd1', '#1fa6a0', '#e0659b', '#4a4a4a', '#e8e8e8', '#7a5a3a'];
 const TEAM_COL = { r: '#e04848', b: '#3a7bff' };
 const TEAM_NAME = { r: 'Red', b: 'Blue' };
 
@@ -103,4 +119,4 @@ function segRect(x0, y0, x1, y1, rx, ry, rw, rh) {
   return tmin;
 }
 
-if (typeof module !== 'undefined') module.exports = { PW, PH, TICK, WEAPONS, WEAPON_KEYS, PICKUP_POOL, NADE, COSTUMES, SUIT_COLORS, TEAM_COL, TEAM_NAME, MODES, MAPS, MAP_BY_ID, BOT_NAMES, rng, clamp, lerp, lerpAng, approach, segRect };
+if (typeof module !== 'undefined') module.exports = { PARTS, SKINS, ACCENTS, fixCostume, randomCostume, PW, PH, TICK, WEAPONS, WEAPON_KEYS, PICKUP_POOL, NADE, COSTUMES, SUIT_COLORS, TEAM_COL, TEAM_NAME, MODES, MAPS, MAP_BY_ID, BOT_NAMES, rng, clamp, lerp, lerpAng, approach, segRect };
