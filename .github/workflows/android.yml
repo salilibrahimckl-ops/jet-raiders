@@ -17,7 +17,9 @@ jobs:
       - name: Bundle the online module inside the app
         run: mkdir -p www/lib && curl -fsSL -o www/lib/peerjs.min.js https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js
       - name: Stamp version (used by the in-app Update button)
-        run: echo "{\"build\":${{ github.run_number }},\"sha\":\"${{ github.sha }}\"}" > www/version.json
+        run: |
+          echo "{\"build\":${{ github.run_number }},\"sha\":\"${{ github.sha }}\"}" > www/version.json
+          sed -i "s/__BUILD__/${{ github.run_number }}/" www/index.html
       - name: Bundle game font
         continue-on-error: true
         run: |

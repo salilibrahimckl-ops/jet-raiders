@@ -733,44 +733,55 @@ function perfWatch(dt) {
     if (PERF.slow >= 2) { R.lowFx = true; resizeRender(); PERF.done = true; toast('Switched to smooth mode for this phone', '#9fe0ff'); } }
 }
 
-// ---------------- updates ----------------
-const UPD = { repo: 'salilibrahimckl-ops/jet-raiders', build: 0, sha: '', latest: null };
+// ---------------- updates (one tap: download new game code and restart) ----------------
+const UPD = { repo: 'salilibrahimckl-ops/jet-raiders', build: 0, sha: '', latest: null, busy: false };
 function loadVersion() {
-  return fetch('version.json', { cache: 'no-store' }).then(r => r.json()).then(v => { UPD.build = +v.build || 0; UPD.sha = v.sha || ''; }).catch(() => {});
+  const J = window.__JR || {}; UPD.build = J.build || 0; UPD.sha = J.sha || '';
+  return Promise.resolve();
 }
 function isApp() { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }
+const RAW = (sha, f) => 'https://raw.githubusercontent.com/' + UPD.repo + '/' + sha + '/www/' + f;
+function getJSON(u) { return fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }); }
 function checkUpdate(manual) {
-  const btn = $('#b_update'), st = (t, err) => { status('#ustatus', t, err); };
+  const btn = $('#b_update'), st = (t, err) => status('#ustatus', t, err);
   if (manual) st('Checking for updates…');
-  if (isApp() || !/^https?:$/.test(location.protocol)) {
-    return fetch('https://api.github.com/repos/' + UPD.repo + '/releases/latest', { cache: 'no-store' }).then(r => r.json()).then(rel => {
-      const n = +(String(rel.tag_name || '').match(/(\d+)$/) || [0, 0])[1];
-      const apk = (rel.assets || []).find(a => /\.apk$/.test(a.name));
-      if (n > UPD.build && apk) { UPD.latest = { n, url: apk.browser_download_url }; btn.classList.add('new'); btn.textContent = '⬇ Update available'; if (manual) showUpdate(); }
-      else { btn.classList.remove('new'); btn.textContent = '⟳ Update'; if (manual) st('You have the latest version (build ' + UPD.build + ').'); }
-    }).catch(() => { if (manual) st('Could not check — are you online?', true); });
-  }
-  // web / iPhone: compare deployed version with the one running
-  return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
-    if (v.sha && UPD.sha && v.sha !== UPD.sha) { UPD.latest = { web: 1, n: v.build }; btn.classList.add('new'); btn.textContent = '⬇ Update available'; if (manual) showUpdate(); }
-    else if (manual) st('You have the latest version' + (UPD.build ? ' (build ' + UPD.build + ')' : '') + '.');
+  return getJSON('https://api.github.com/repos/' + UPD.repo + '/commits/main').then(c => {
+    const sha = c.sha;
+    if (!sha || sha === UPD.sha) { UPD.latest = null; btn.classList.remove('new'); btn.textContent = '⟳ Update'; if (manual) st('You have the latest version.'); return; }
+    return getJSON(RAW(sha, 'ota.json')).then(o => {
+      if (isApp() && UPD.build && o.minApk && UPD.build < o.minApk) {
+        // rare: the Android part itself changed, a full install is needed once
+        return getJSON('https://api.github.com/repos/' + UPD.repo + '/releases/latest').then(rel => {
+          const apk = (rel.assets || []).find(a => /\.apk$/.test(a.name));
+          UPD.latest = apk ? { apk: apk.browser_download_url } : null;
+        });
+      }
+      UPD.latest = { sha, files: o.files || [] };
+    }).then(() => {
+      if (!UPD.latest) return;
+      btn.classList.add('new'); btn.textContent = '⬇ Update available';
+      if (manual) showUpdate();
+    });
   }).catch(() => { if (manual) st('Could not check — are you online?', true); });
 }
 function showUpdate() {
   const L = UPD.latest; if (!L) return;
-  $('#utext').textContent = L.web ? 'A new version is ready. Tap Update to load it.' : 'Build ' + L.n + ' is ready (you have build ' + UPD.build + '). Tap Update, wait for the download, then open the file and tap Install. Your name and settings are kept.';
+  $('#utext').textContent = L.apk ? 'This update changes the Android app itself, so it needs one normal install. Tap Update, open the downloaded file and tap Install.' : 'A new version is ready. Tap Update — it downloads and restarts the game automatically in a few seconds.';
   status('#ustatus', ''); show('update');
 }
 function doUpdate() {
-  const L = UPD.latest; if (!L) return;
-  if (L.web) {
-    const done = () => location.reload();
-    if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))).then(() => caches.keys()).then(k => Promise.all(k.map(x => caches.delete(x)))).then(done, done);
-    else done();
-    return;
-  }
-  status('#ustatus', 'Downloading… open the file from your notifications when it finishes, then tap Install.');
-  location.href = L.url;
+  const L = UPD.latest; if (!L || UPD.busy) return;
+  if (L.apk) { status('#ustatus', 'Downloading… open the file when it finishes, then tap Install.'); location.href = L.apk; return; }
+  UPD.busy = true; const files = {}; let done = 0;
+  status('#ustatus', 'Downloading update… 0%');
+  Promise.all(L.files.map(f => fetch(RAW(L.sha, f), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(f); return r.text(); }).then(t => { files[f] = t; done++; status('#ustatus', 'Downloading update… ' + Math.round(done / L.files.length * 100) + '%'); })))
+    .then(() => {
+      if (!files['game.html']) throw new Error('incomplete');
+      localStorage.setItem('jr_ota', JSON.stringify({ sha: L.sha, apk: UPD.build, files }));
+      localStorage.removeItem('jr_boot');
+      status('#ustatus', 'Installing… restarting'); setTimeout(() => location.replace('index.html'), 400);
+    })
+    .catch(e => { UPD.busy = false; status('#ustatus', 'Update failed (' + e.message + '). Check your internet and try again.', true); });
 }
 
 // live bot battle behind the menu
@@ -809,7 +820,8 @@ window.addEventListener('load', () => {
   show('menu');
   requestAnimationFrame(frame);
   updateRankUI();
-  loadVersion().then(() => { $('#ver').textContent = UPD.build ? 'Build ' + UPD.build : ''; setTimeout(() => checkUpdate(false), 1500); });
+  loadVersion().then(() => { $('#ver').textContent = (UPD.build ? 'Build ' + UPD.build : '') + (UPD.sha ? ' · v' + UPD.sha.slice(0, 7) : '') + ((window.__JR || {}).src === 'ota' ? ' (updated)' : ''); setTimeout(() => checkUpdate(false), 1500); });
+  setTimeout(() => { try { localStorage.setItem('jr_boot', 'ok'); } catch (e) {} }, 4000);
   document.addEventListener('click', sndInit, { once: true });
   try { const C = window.Capacitor; if (C && C.Plugins && C.Plugins.StatusBar) C.Plugins.StatusBar.hide(); } catch (e) {}
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});

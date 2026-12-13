@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jet Raiders">
+<meta name="theme-color" content="#0b0f1c">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Jet Raiders</title>
+<meta name="claude:search" content="Jet Raiders is a 2D side-view jetpack shooter game played in landscape. Players fly with jetpacks, pick up and switch between two weapons, throw grenades and battle bots or friends online across six themed maps. It has touch twin-stick controls, outfits to customise, and deathmatch, survival, team and capture-the-flag modes.">
+<style>
+  @font-face { font-family: 'Russo One'; src: url(fonts/russo.woff2) format('woff2'); font-display: swap; }
+  :root { --acc: #ffb52e; --acc2: #ff6a3d; --ink: #f4f6fb; --dim: #a8b0c4; --panel: rgba(14, 18, 32, 0.86); --line: rgba(255,255,255,0.14); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f1c; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas#cv { position: fixed; inset: 0; display: block; }
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); overflow-y: auto; touch-action: pan-y; }
+  .screen.on { display: flex; }
+  .panel { border-top: 3px solid var(--acc); background: linear-gradient(180deg, rgba(22,28,44,0.94), rgba(12,15,26,0.94)); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; width: min(860px, 100%); max-height: 100%; overflow-y: auto; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
+  .panel.narrow { width: min(460px, 100%); }
+  h1.logo { margin: 0; font-size: clamp(34px, 7vw, 64px); font-weight: 900; font-style: italic; letter-spacing: 1px; line-height: 0.95; background: linear-gradient(180deg, #fff3b0, var(--acc) 55%, var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 rgba(0,0,0,0.45)); }
+  h2 { margin: 0 0 12px; font-size: 22px; font-weight: 800; }
+  h3 { margin: 0 0 8px; }
+  .tag { color: var(--dim); font-size: 13px; margin: 6px 0 0; }
+  .menu-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; align-items: center; }
+  .btns { display: grid; gap: 10px; }
+  button { font: inherit; color: var(--ink); cursor: pointer; border: 0; }
+  .big { background: linear-gradient(180deg, var(--acc), var(--acc2)); color: #1b0f00; font-weight: 900; font-size: 17px; letter-spacing: 0.5px; padding: 14px 18px; border-radius: 14px; box-shadow: 0 4px 0 #9a3b16; text-transform: uppercase; }
+  .big:active { transform: translateY(2px); box-shadow: 0 2px 0 #9a3b16; }
+  .big:disabled { opacity: 0.6; }
+  .mid { background: rgba(255,255,255,0.1); border: 1px solid var(--line); font-weight: 700; padding: 12px 16px; border-radius: 12px; font-size: 15px; }
+  .mid:active { background: rgba(255,255,255,0.2); }
+  .cgrid { display: grid; grid-template-columns: 200px 1fr; gap: 18px; align-items: start; }
+  .cgrid .profile input { text-align: center; }
+  .copts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; max-height: 40vh; overflow-y: auto; }
+  .chip { background: rgba(255,255,255,0.08); border: 1px solid var(--line); padding: 8px 11px; border-radius: 20px; font-weight: 700; font-size: 13px; }
+  .chip.on { background: var(--acc); color: #1b0f00; border-color: var(--acc); }
+  .lbl { color: var(--dim); font-size: 12px; font-weight: 700; margin: 8px 0 6px; width: 100%; }
+  .lbl b { color: var(--ink); float: right; }
+  .srow { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  #stabs { margin-bottom: 6px; }
+  #sbody { max-height: 58vh; overflow-y: auto; }
+  input[type=range] { width: 100%; accent-color: var(--acc); height: 28px; }
+  @media (max-width: 600px) { .cgrid { grid-template-columns: 1fr; } }
+  h1, h2, .big, .tile b, #e_title, #lcode { font-family: 'Russo One', system-ui, sans-serif; font-style: normal; letter-spacing: 0.5px; }
+  #menu { flex-direction: column; justify-content: space-between; align-items: stretch; background: linear-gradient(90deg, rgba(6,8,14,0.82) 0%, rgba(6,8,14,0.35) 55%, rgba(6,8,14,0.1) 100%); }
+  .mtop { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .pchip { display: flex; align-items: center; gap: 8px; background: rgba(10,14,24,0.72); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px 4px 4px; text-align: left; }
+  #mpreview { width: 52px; height: 64px; }
+  .pchip canvas { width: 52px; height: 64px; background: radial-gradient(circle at 50% 60%, rgba(255,181,46,0.35), transparent 70%); border-radius: 12px; }
+  .pchip b { display: block; font-size: 15px; } .pchip small { color: var(--acc); font-size: 12px; }
+  .mtools { display: flex; gap: 8px; }
+  .ibtn { background: rgba(10,14,24,0.72); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-weight: 800; font-size: 14px; }
+  .mmain { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex: 1; padding-top: 8px; }
+  .mlogo h1.logo { font-size: clamp(38px, 8vw, 78px); line-height: 0.92; font-style: italic; }
+  .mlogo .tag { font-size: 14px; color: #d8dce6; text-shadow: 0 1px 4px #000; }
+  .mtiles { display: grid; gap: 10px; width: min(380px, 48vw); }
+  .tile { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; border-radius: 16px; background: linear-gradient(135deg, rgba(30,38,58,0.92), rgba(14,18,30,0.92)); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 8px 24px rgba(0,0,0,0.4); transition: transform .1s; }
+  .tile:active { transform: scale(0.97); }
+  .tile b { display: block; font-size: 18px; } .tile small { color: var(--dim); font-size: 12px; }
+  .tile .ti { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: rgba(255,255,255,0.1); flex: none; }
+  .tile.primary { background: linear-gradient(135deg, #ffb52e, #ff6a3d); color: #1b0f00; border-color: #ffd27a; padding: 18px 16px; }
+  .tile.primary small { color: #4a2a00; } .tile.primary .ti { background: rgba(0,0,0,0.15); }
+  @media (max-height: 460px) { .mlogo .tag { font-size: 12px; } .tile { padding: 9px 12px; } .tile.primary { padding: 12px; } .tile b { font-size: 15px; } .tile .ti { width: 36px; height: 36px; } .mlogo h1.logo { font-size: 40px; } }
+  .rank { display: block; position: relative; font-size: 12px; font-weight: 800; color: #ffd27a; padding-bottom: 5px; }
+  .rank i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acc); border-radius: 2px; }
+  .rank::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.15); border-radius: 2px; }
+  .mstats { display: block; color: var(--dim) !important; font-size: 11px !important; }
+  .xpbox { text-align: center; background: rgba(255,181,46,0.15); border: 1px solid rgba(255,181,46,0.5); border-radius: 12px; padding: 8px; margin-bottom: 10px; font-weight: 800; color: #ffd27a; }
+  .xpbox b { color: #fff; display: block; font-family: 'Russo One', system-ui; }
+  #b_update.new { background: #1fa66a; border-color: #4be39a; color: #fff; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(75,227,154,0.25); } }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .profile { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #mpreview, #preview { width: 160px; height: 200px; }
+  .segs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg { background: rgba(255,255,255,0.08); border: 1px solid var(--line); padding: 8px 12px; border-radius: 10px; font-weight: 700; font-size: 14px; }
+  .seg.on { background: var(--acc); color: #1b0f00; border-color: var(--acc); }
+  .maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+  .mapcard { position: relative; height: 78px; border-radius: 12px; overflow: hidden; border: 2px solid transparent; text-align: left; padding: 8px 10px; display: flex; flex-direction: column; justify-content: flex-start; }
+  .mapcard b { position: relative; z-index: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.8); font-size: 14px; }
+  .mapcard i { position: relative; z-index: 1; font-size: 11px; color: #fff; text-shadow: 0 1px 3px #000; }
+  .mapcard .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; }
+  .mapcard.on { border-color: var(--acc); box-shadow: 0 0 0 2px rgba(255,181,46,0.35); }
+  .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); font-weight: 600; }
+  select, input[type=text] { font: inherit; font-size: 15px; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid var(--line); border-radius: 10px; padding: 10px; width: 100%; }
+  select option { background: #1a2036; }
+  .desc { color: var(--dim); font-size: 13px; margin: 6px 0 0; min-height: 18px; }
+  .foot { display: flex; gap: 10px; justify-content: space-between; margin-top: 14px; }
+  .sws { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.25); }
+  .sw.on { border-color: #fff; transform: scale(1.12); }
+  .cost { display: flex; align-items: center; gap: 12px; justify-content: center; }
+  .cost button { width: 46px; height: 46px; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,0.1); border: 1px solid var(--line); }
+  #lcode { font-size: 54px; font-weight: 900; letter-spacing: 10px; color: var(--acc); font-family: ui-monospace, monospace; }
+  #lplayers { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  #lplayers li { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 8px 10px; font-weight: 700; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+  small { color: var(--dim); font-weight: 600; }
+  .status { color: var(--dim); font-size: 13px; min-height: 18px; margin: 8px 0 0; }
+  .status.err { color: #ff7b6b; }
+  #jcode { font-size: 34px; text-align: center; letter-spacing: 12px; text-transform: uppercase; font-weight: 900; font-family: ui-monospace, monospace; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--dim); font-size: 12px; padding: 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); font-weight: 600; }
+  tr.me td { color: var(--acc); }
+  #board { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); z-index: 5; }
+  #board.on { display: flex; }
+  #board .inner { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; width: min(620px, 92vw); max-height: 86vh; overflow-y: auto; }
+  .hint { color: var(--dim); font-size: 12px; text-align: center; margin: 10px 0 0; }
+  #e_title { font-size: 34px; font-weight: 900; font-style: italic; margin: 0 0 10px; text-align: center; }
+  #alert { position: fixed; left: 50%; top: 16px; transform: translateX(-50%) translateY(-120px); background: #2a1520; border: 1px solid #ff6b6b; color: #ffd0d0; padding: 10px 16px; border-radius: 12px; font-weight: 700; transition: transform .3s; z-index: 10; }
+  #alert.on { transform: translateX(-50%) translateY(0); }
+  #rotate { position: fixed; inset: 0; display: none; z-index: 20; background: #0b0f1c; align-items: center; justify-content: center; flex-direction: column; gap: 14px; text-align: center; padding: 30px; }
+  #rotate .ph { width: 60px; height: 100px; border: 4px solid var(--acc); border-radius: 12px; animation: rot 2s infinite ease-in-out; }
+  @keyframes rot { 50% { transform: rotate(-90deg); } }
+  body.portrait #rotate { display: flex; }
+  .small-note { font-size: 12px; color: var(--dim); line-height: 1.4; }
+  .chk { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-weight: 600; }
+  .chk input { width: 22px; height: 22px; }
+  @media (max-height: 460px) {
+    .panel { padding: 12px 14px; }
+    h2 { font-size: 18px; margin-bottom: 8px; }
+    .big { padding: 10px 14px; font-size: 15px; }
+    .mid { padding: 9px 12px; }
+    .mapcard { height: 58px; }
+    .maps { grid-template-columns: repeat(6, 1fr); }
+    .mapcard b { font-size: 11px; }
+    #mpreview, #preview { width: 120px; height: 150px; }
+    #lcode { font-size: 40px; }
+  }
+  @media (max-width: 560px) { .menu-grid { grid-template-columns: 1fr; } .opts { grid-template-columns: 1fr 1fr; } .maps { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<section class="screen" id="menu">
+  <div class="mtop">
+    <button class="pchip" id="b_custom"><canvas id="mpreview" width="160" height="200"></canvas><span><b id="mname"></b><span id="mrank" class="rank"></span><small id="mstats" class="mstats"></small><small>Customise soldier ›</small></span></button>
+    <div class="mtools"><button class="ibtn" id="b_update">⟳ Update</button><button class="ibtn" id="b_settings">⚙ Settings</button></div>
+  </div>
+  <div class="mmain">
+    <div class="mlogo"><h1 class="logo">JET RAIDERS</h1><p class="tag">Jetpack warfare · online with friends or vs bots</p><small id="ver"></small></div>
+    <div class="mtiles">
+      <button class="tile primary" id="b_bots"><span class="ti">▶</span><span><b>PLAY VS BOTS</b><small>Practice on 6 maps · 5 modes</small></span></button>
+      <button class="tile" id="b_host"><span class="ti">⚑</span><span><b>HOST ONLINE</b><small>Create a room, invite friends</small></span></button>
+      <button class="tile" id="b_join"><span class="ti">⇢</span><span><b>JOIN WITH CODE</b><small>Enter a friend's 4-letter code</small></span></button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="custom">
+  <div class="panel">
+    <div class="cgrid">
+      <div class="profile">
+        <canvas id="preview" width="320" height="400"></canvas>
+        <b id="cname" class="small-note"></b>
+        <input type="text" id="pname" maxlength="14" placeholder="Your name">
+        <button class="mid" id="c_rand">🎲 Random look</button>
+      </div>
+      <div>
+        <h2>Your Raider</h2>
+        <div class="segs" id="ctabs"></div>
+        <div id="copts" class="copts"></div>
+        <div id="swwrap"><div class="lbl">Suit colour</div><div class="sws" id="swatches"></div></div>
+      </div>
+    </div>
+    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="c_save">Save</button></div>
+  </div>
+</section>
+
+<section class="screen" id="setup">
+  <div class="panel">
+    <h2 id="setuptitle">Match Settings</h2>
+    <div class="segs" id="modes"></div>
+    <p class="desc" id="modedesc"></p>
+    <div class="maps" id="maps"></div>
+    <div class="opts">
+      <label class="f">Time limit<select id="o_time"></select></label>
+      <label class="f" id="r_limit">Score to win<select id="o_limit"></select></label>
+      <label class="f" id="r_lives">Lives each<select id="o_lives"></select></label>
+      <label class="f">Bots<select id="o_bots"></select></label>
+      <label class="f">Bot skill<select id="o_skill"></select></label>
+    </div>
+    <div id="r_net" style="margin-top:12px">
+      <label class="f">Connection</label>
+      <div class="segs" id="netseg"><button class="seg" data-k="p2p">📱 Phone hosts (direct)</button><button class="seg" data-k="relay">☁ Cloud server</button></div>
+      <p class="desc">Phone host: free, direct link, lowest lag. Cloud server: use if friends can't connect directly.</p>
+    </div>
+    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="setupgo">Start</button></div>
+  </div>
+</section>
+
+<section class="screen" id="join">
+  <div class="panel narrow">
+    <h2>Join a Match</h2>
+    <input type="text" id="jcode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+    <div class="segs" id="jnet" style="margin-top:12px;justify-content:center"><button class="seg" data-k="p2p">📱 Phone host</button><button class="seg" data-k="relay">☁ Cloud server</button></div>
+    <p class="desc" style="text-align:center">Pick the same connection the host chose.</p>
+    <p class="status" id="jstatus"></p>
+    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="jgo">Join</button></div>
+  </div>
+</section>
+
+<section class="screen" id="lobby">
+  <div class="panel narrow">
+    <h2>Room</h2>
+    <div style="display:flex;align-items:center;gap:12px;justify-content:center"><span id="lcode">····</span><button class="mid" id="lcopy">Copy</button></div>
+    <p class="desc" style="text-align:center"><span id="lnet"></span> · <span id="lsummary"></span></p>
+    <ul id="lplayers"></ul>
+    <p class="status" id="lstatus"></p>
+    <p class="status" id="lwait">Waiting for the host to start…</p>
+    <div class="foot" style="flex-wrap:wrap">
+      <button class="mid" id="lleave">Leave</button>
+      <button class="mid" id="lteam">Switch team</button>
+      <button class="mid" id="ledit">Settings</button>
+      <button class="big" id="lstart">Start Match</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="settings">
+  <div class="panel narrow">
+    <h2>Settings</h2>
+    <div class="segs" id="stabs"></div>
+    <div id="sbody"></div>
+    <div class="foot"><button class="mid" id="s_reset">Reset</button><button class="big" id="s_save">Done</button></div>
+  </div>
+</section>
+
+<section class="screen" id="update">
+  <div class="panel narrow" style="text-align:center">
+    <h2>Update</h2>
+    <p id="utext" class="desc"></p>
+    <p class="status" id="ustatus"></p>
+    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="u_go">Update</button></div>
+  </div>
+</section>
+
+<section class="screen" id="pause">
+  <div class="panel narrow" style="text-align:center">
+    <h2 id="pausehint">Paused</h2>
+    <div class="btns"><button class="big" id="p_resume">Resume</button><button class="mid" id="p_leave">Leave match</button></div>
+    <p class="small-note" style="margin-top:12px">Controls — Left stick: move, push up to fly (further = faster), pull down to crouch. Right stick: aim, push to the edge to shoot. Tap a weapon box to switch. 💣 grenade, ↻ reload, TAKE picks up a weapon.<br>Keyboard: A/D move · W/Space fly · S crouch · mouse aim & click · Q switch · G grenade · R reload · E take · Tab scores</p>
+  </div>
+</section>
+
+<section class="screen" id="end">
+  <div class="panel narrow">
+    <div id="e_title">Match over</div>
+    <div id="e_table"></div>
+    <p class="status" id="e_wait">Waiting for the host…</p>
+    <div class="foot"><button class="mid" id="e_menu">Leave</button><button class="mid" id="e_lobby">Back to room</button><button class="big" id="e_again">Play again</button></div>
+  </div>
+</section>
+
+<div id="board"><div class="inner"></div></div>
+<div id="alert"></div>
+<div id="rotate"><div class="ph"></div><b>Turn your phone sideways</b><span class="small-note">Jet Raiders plays in landscape</span></div>
+
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
