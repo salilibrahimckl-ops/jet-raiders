@@ -5,7 +5,7 @@ const now = () => performance.now() / 1000;
 
 const S = {
   prof: Object.assign({ name: 'Raider' + ((Math.random() * 900 + 100) | 0), costume: 0, color: SUIT_COLORS[0] }, JSON.parse(localStorage.getItem('jr_prof') || '{}')),
-  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 5, skill: 1 }, JSON.parse(localStorage.getItem('jr_cfg') || '{}')),
+  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 5, skill: 1, speed: 0.75 }, JSON.parse(localStorage.getItem('jr_cfg') || '{}')),
   net: localStorage.getItem('jr_net') || 'p2p',
   role: null,          // 'local' | 'host' | 'client'
   game: null, myId: 1, roster: new Map(), code: '',
@@ -131,13 +131,14 @@ function refreshSetup() {
   opt('#o_lives', [1, 2, 3, 5, 10], c.lives, v => v + (v == 1 ? ' life' : ' lives'));
   opt('#o_bots', [0, 1, 2, 3, 4, 5, 6, 7, 9, 11], c.bots, v => v ? v + ' bots' : 'No bots');
   opt('#o_skill', [0, 1, 2], c.skill, v => ['Easy', 'Normal', 'Hard'][v]);
+  opt('#o_speed', [0.65, 0.75, 0.88, 1], c.speed || 0.75, v => ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' })[v]);
   $('#r_net').style.display = S.setupFor === 'host' ? '' : 'none';
   document.querySelectorAll('#netseg .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net));
   $('#setupgo').textContent = S.setupFor === 'local' ? 'START MATCH' : S.setupFor === 'lobby' ? 'SAVE SETTINGS' : 'CREATE ROOM';
   $('#setuptitle').textContent = S.setupFor === 'local' ? 'Play vs Bots' : 'Online Match Settings';
 }
 function readSetup() {
-  S.cfg.time = +$('#o_time').value; S.cfg.limit = +$('#o_limit').value; S.cfg.lives = +$('#o_lives').value; S.cfg.bots = +$('#o_bots').value; S.cfg.skill = +$('#o_skill').value;
+  S.cfg.time = +$('#o_time').value; S.cfg.limit = +$('#o_limit').value; S.cfg.lives = +$('#o_lives').value; S.cfg.bots = +$('#o_bots').value; S.cfg.skill = +$('#o_skill').value; S.cfg.speed = +$('#o_speed').value;
   localStorage.setItem('jr_cfg', JSON.stringify(S.cfg)); localStorage.setItem('jr_net', S.net);
 }
 
@@ -356,9 +357,10 @@ function interpView(rt) {
 function clientTick(dt, inp) {
   const me = S.me; if (!me || S.phase !== 'play') return;
   if (S.lastSnap && S.lastSnap.gt < 3) inp = { mx: 0, jet: false, fire: false, cr: false, swap: false, nade: false, reload: false, pick: false, ang: inp.ang };
+  const sp = (S.cfg && S.cfg.speed) || 0.75;
   if (!me.dead) {
-    stepBody(me, inp, dt, S.cmap);
-    const sh = fireLogic(me, inp, dt);
+    stepBody(me, inp, dt * sp, S.cmap);
+    const sh = fireLogic(me, inp, dt * sp);
     if (sh) {
       S.shots.push(Object.assign({ at: now() }, sh));
       R.flashes.set(me.id, R.t);
@@ -610,7 +612,7 @@ function renderLobby() {
   const ro = host ? [...S.roster.values()].map(r => [r.id, r.name, r.costume, r.color, r.team]) : S.lobbyRo;
   const c = S.cfg, M = MODES[c.mode];
   $('#lnet').textContent = (Net.kind === 'relay' || (!host && S.net === 'relay')) ? 'Cloud server' : 'Phone host (direct)';
-  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + c.bots + ' bots';
+  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + c.bots + ' bots · ' + ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' }[c.speed || 0.75]) + ' speed';
   $('#lplayers').innerHTML = ro.map(r => '<li><span class="dot" style="background:' + (M.teams ? TEAM_COL[r[4]] : r[3]) + '"></span>' + esc(r[1]) + (r[0] === S.myId ? ' <small>(you)</small>' : '') + (r[0] === 1 ? ' <small>HOST</small>' : '') + '</li>').join('');
   $('#lstart').style.display = host ? '' : 'none'; $('#ledit').style.display = host ? '' : 'none';
   $('#lteam').style.display = M.teams ? '' : 'none';
@@ -644,7 +646,7 @@ function frame(nowMs) {
     if (S.role === 'client') {}
     else if (!S.paused) { const p = mySelf(); if (p) p.ang = inp.ang; const ip = applyAim(inp); if (ip.reload && p && !p.dead) sfxReload(); S.game.tick(TICK, S.myId, ip); hostSend(); }
   }
-  if (S.role === 'client') stepBullets(S.cBullets, dt, S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxImpact(x, y, t));
+  if (S.role === 'client') stepBullets(S.cBullets, dt * ((S.cfg && S.cfg.speed) || 0.75), S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxImpact(x, y, t));
   S.alpha = clamp(acc / TICK, 0, 1);
   if (acc > TICK * 3) acc = 0; // fell far behind: drop backlog instead of speeding up
   perfWatch(dt);

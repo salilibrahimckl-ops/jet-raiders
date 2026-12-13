@@ -8,19 +8,23 @@ function overlapsSolid(solids, x, y, w, h) {
 }
 
 function stepBody(p, inp, dt, map) {
-  const g = 1500 * map.grav, jetA = g * 2.0;
+  const g = 1250 * map.grav, jetA = g * 2.0;
   p.cr = !!(inp.cr && p.onGround);
-  const target = clamp(inp.mx, -1, 1) * (p.cr ? 110 : 235) * (inp.fire ? 0.8 : 1);  // slower, steadier; slows a little while shooting
-  p.vx = approach(p.vx, target, (p.onGround ? 1500 : 900) * dt);
+  const target = clamp(inp.mx, -1, 1) * (p.cr ? 95 : 200) * (inp.fire ? 0.8 : 1);
+  // inertia: speed builds up gradually and the soldier glides to a stop (more drift in the air)
+  const pushing = Math.abs(target) > 1, reversing = pushing && Math.sign(target) !== Math.sign(p.vx) && Math.abs(p.vx) > 5;
+  const acc = p.onGround ? (reversing ? 1100 : pushing ? 620 : 850) : (reversing ? 520 : pushing ? 380 : 140);
+  p.vx = approach(p.vx, target, acc * dt);
   const want = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
-  p.th = approach(p.th || 0, want, (want > (p.th || 0) ? 4 : 6) * dt);                  // thrust builds up / fades smoothly
+  p.th = approach(p.th || 0, want, (want > (p.th || 0) ? 2.4 : 3.2) * dt);              // thrust builds up / fades smoothly
   const jt = p.th; p.jet = jt > 0.08;
-  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 26 * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - 3.5 * jt * dt); }
-  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 45 : 4) * dt);
+  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 22 * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - 2.2 * jt * dt); }
+  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 40 : 4) * dt);
   p.vy += g * dt;
-  p.vy *= (1 - 0.6 * dt);                                                                   // light air drag = floaty balance
-  if (p.vy < -400) p.vy = approach(p.vy, -400, 2500 * dt);
-  if (p.vy > 720) p.vy = 720;
+  p.vy *= (1 - 0.9 * dt);                                                                   // air drag = floaty, controllable
+  if (!p.onGround) p.vx *= (1 - 0.25 * dt);
+  if (p.vy < -330) p.vy = approach(p.vy, -330, 1800 * dt);
+  if (p.vy > 600) p.vy = 600;
   p.vx = clamp(p.vx, -1100, 1100); p.vy = clamp(p.vy, -1100, 1100);
   const S = map.solids;
   // horizontal
@@ -297,11 +301,12 @@ class Game {
     if (m.pk > p.pickN) { p.pickN = m.pk; this.doPick(p); }
   }
 
-  tick(dt, localId, localInp) {
+  tick(rdt, localId, localInp) {
+    const dt = rdt * (this.cfg.speed || 0.75);
     this.time += dt;
     this.events = this.events.filter(e => this.time - e.tm < 0.45);
     if (this.phase !== 'play') return;
-    this.left -= dt;
+    this.left -= rdt;
     const S = this.map.solids;
     for (const p of this.players.values()) {
       if (p.dead) {
