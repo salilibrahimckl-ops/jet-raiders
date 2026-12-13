@@ -16,7 +16,7 @@ const S = {
   lobbyRo: [], helloTimer: 0, deathAt: 0, killer: 0, view: null, tickN: 0,
 };
 S.prof.costume = fixCostume(S.prof.costume);
-const SET_DEF = { stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
+const SET_DEF = { aimLine: true, aimSmooth: 1, fireVib: true, stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
   quality: 'auto', zoom: 'normal', shake: true, fps: false, names: true, weather: true, dmg: true, vol: 0.8, music: 0.45, sfx: 0.9, amb: 0.6, snd: true, ping: true };
 const SET = Object.assign({}, SET_DEF, JSON.parse(localStorage.getItem('jr_set') || '{}'));
 if (localStorage.getItem('jr_snd') === '0') SET.snd = false;
@@ -76,10 +76,13 @@ const SCHEMA = {
     ['stickType', 'Joystick position', [['float', 'Follows thumb'], ['fixed', 'Fixed']]],
     ['fireMode', 'Shooting', [['auto', 'Push aim stick'], ['button', 'Fire button']]],
     ['fireAt', 'Shoot when aim stick is pushed', 'range', 0.25, 0.9, 0.05, v => Math.round(v * 100) + '%'],
+    ['aimLine', 'Aim line (shows where shots go)', 'toggle'],
+    ['aimSmooth', 'Aim smoothing (steadier aim)', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['aimAssist', 'Aim assist', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['lefty', 'Left-handed (swap sticks)', 'toggle'],
     ['btnAlpha', 'Button visibility', 'range', 0.15, 1, 0.05, v => Math.round(v * 100) + '%'],
     ['vib', 'Vibrate when hit', 'toggle'],
+    ['fireVib', 'Light vibration when firing', 'toggle'],
   ],
   Graphics: [
     ['quality', 'Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]],
@@ -379,7 +382,8 @@ function clientTick(dt, inp) {
       sh: S.shots.map(s => ({ n: s.n, x: s.x, y: s.y, a: s.a, w: s.w, s: s.s })) });
   }
 }
-function camKick(w, a) { const W = WEAPONS[w]; if (!W) return; R.kick = Math.min(5, (R.kick || 0) + (W.rocket || W.gl ? 3.5 : W.zoom ? 3 : W.pellets > 1 && !W.flame ? 2.5 : W.flame ? 0.2 : W.dmg > 18 ? 1.2 : 0.6)); R.kickA = a; }
+function fireBuzz(w) { if (!SET.fireVib || !navigator.vibrate || !IN.touch) return; const W = WEAPONS[w]; if (!W) return; const now2 = performance.now(); if (now2 - (S.lastBuzz || 0) < 70) return; S.lastBuzz = now2; try { navigator.vibrate(W.dmg > 40 || W.rocket || W.gl ? 28 : W.pellets > 1 ? 18 : 8); } catch (e) {} }
+function camKick(w, a) { fireBuzz(w); const W = WEAPONS[w]; if (!W) return; R.kick = Math.min(5, (R.kick || 0) + (W.rocket || W.gl ? 3.5 : W.zoom ? 3 : W.pellets > 1 && !W.flame ? 2.5 : W.flame ? 0.2 : W.dmg > 18 ? 1.2 : 0.6)); R.kickA = a; }
 function myTeam() { const i = S.info.get(S.myId); return i ? i.team : ''; }
 
 // ---------------- events / effects ----------------
@@ -409,6 +413,7 @@ function handleEvent(e, isHost) {
     case 'h':
       fxSparks(e.x, e.y + 20, 6, '#ff5a3a', 220);
       if (e.a === me && e.v !== me) { R.hitMark = 0.18; R.hitHs = e.hs; sfxHit(e.hs); if (R.opt.dmg) fxText(e.x, e.y - 6, (e.hs ? '✦' : '') + e.d, e.hs ? '#ff5050' : '#ffe680'); }
+      if (e.v === me) { const V = S.view, ap = V && V.players.find(p => p.id === e.a), mp = mySelf(); if (ap && mp && ap.id !== me) { S.dmgDirs = (S.dmgDirs || []).filter(d => d.id !== e.a); S.dmgDirs.push({ id: e.a, a: Math.atan2(ap.y - mp.y, ap.x - mp.x), t: 1.4 }); } }
       if (e.v === me) { sfxHurt(); S.hurtT = 0.35; if (SET.vib && navigator.vibrate) try { navigator.vibrate(25); } catch (x) {} }
       break;
     case 'k': {
@@ -493,7 +498,7 @@ function readInput() {
     if (l.dy < -0.22) jet = clamp((-l.dy - 0.22) / 0.58, 0.25, 1);   // analog thrust: push further = fly harder
     IN.crouch = l.active && l.dy > 0.55 && ax < 0.5;
     const r = IN.rs;
-    if (IN.aimT != null) IN.aim = lerpAng(IN.aim, IN.aimT, 0.35);   // smooth out finger jitter for steadier aim
+    if (IN.aimT != null) IN.aim = lerpAng(IN.aim, IN.aimT, [1, 0.35, 0.18][SET.aimSmooth == null ? 1 : SET.aimSmooth]);   // smooth out finger jitter
     fire = SET.fireMode === 'button' ? !!IN.fireHeld : (r.active && Math.hypot(r.dx, r.dy) > SET.fireAt);
     if (r.active && SET.aimAssist) IN.aim = assistAim(IN.aim, SET.aimAssist === 2 ? 0.16 : 0.08);
   }
@@ -674,6 +679,11 @@ function buildView() {
       flags: g.flags ? ['r', 'b'].map(t => [g.flags[t].x, g.flags[t].y, g.flags[t].home, g.flags[t].carrier]) : null, tl: g.left, ts: [g.ts.r, g.ts.b] };
   }
   if (V.teams) for (const p of V.players) p.suit = TEAM_COL[p.team];
+  const self = mySelf(), meV = V.players.find(p => p.id === S.myId);
+  if (SET.aimLine && self && meV && !meV.dead && S.phase === 'play') {
+    const W = WEAPONS[self.inv[self.slot]];
+    if (W && !W.flame) { const mv = Math.min(1, Math.hypot(self.vx, self.vy) / 220) + (self.bloom || 0); V.aim = { x: meV.x + PW / 2, y: meV.y + (meV.cr ? 29 : 21), a: self.ang, len: Math.min(W.range * 0.8, W.zoom ? 900 : 560), spread: Math.max(W.spread, 0.004) * (self.cr ? 0.5 : 1) * (0.5 + 0.9 * Math.min(2, mv)) }; }
+  }
   return V;
 }
 
@@ -720,6 +730,7 @@ function renderGame(dt) {
     hp: me ? me.hp : 0, fuel: src.fuel, inv: src.inv, slot: src.slot, ammo: src.ammo, reloading: src.reloadT > 0, nades: me ? (S.role === 'client' ? S.me.nades : src.nades) : 0,
     timeLeft: V.tl, teams: M.teams, ts: V.ts, myScore: myScore + (cfg.mode === 'ffa' ? ' / ' + cfg.limit : ''), players: V.players, me: S.myId, flags: V.flags, feed: S.feed,
     msg, toast: S.toast, toastCol: S.toastCol, touch: IN.touch, ls: IN.ls, rs: IN.rs, dead: !me || me.dead, canPick,
+    dmgDirs: (S.dmgDirs = (S.dmgDirs || []).filter(d => (d.t -= dt) > 0)),
     fps: SET.fps ? S.fps : 0, ping: SET.ping && S.role === 'client' ? (S.ping || 0) : null, firing: !!IN.fireHeld,
     streak: (S.streakT > 0 ? (S.streakT -= dt, S.streak) : ''),
     aimX: aimP.x + PW / 2 + Math.cos(aimP.ang) * 140, aimY: aimP.y + 21 + Math.sin(aimP.ang) * 140, showAll: cfg.mode === 'ffa' || cfg.mode === 'surv',
@@ -826,6 +837,7 @@ window.addEventListener('load', () => {
   loadVersion().then(() => { $('#ver').textContent = (UPD.build ? 'Build ' + UPD.build : '') + (UPD.sha ? ' · v' + UPD.sha.slice(0, 7) : '') + ((window.__JR || {}).src === 'ota' ? ' (updated)' : ''); setTimeout(() => checkUpdate(false), 1500); });
   setTimeout(() => { try { localStorage.setItem('jr_boot', 'ok'); } catch (e) {} }, 4000);
   document.addEventListener('click', sndInit, { once: true });
+  document.addEventListener('click', (e) => { if (e.target.closest('button') && SET.vib && navigator.vibrate) try { navigator.vibrate(6); } catch (x) {} });
   try { const C = window.Capacitor; if (C && C.Plugins && C.Plugins.StatusBar) C.Plugins.StatusBar.hide(); } catch (e) {}
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
   const ck = () => document.body.classList.toggle('portrait', window.innerHeight > window.innerWidth && IN.touch);

@@ -8,10 +8,14 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Jet Raiders</title>
 <meta name="claude:search" content="Jet Raiders is a 2D side-view jetpack shooter game played in landscape. Players fly with jetpacks, pick up and switch weapons, throw grenades and battle bots or friends online across six themed maps.">
-<style>html,body{margin:0;height:100%;background:#0b0f1c;color:#ffb52e;font:900 italic 28px system-ui,sans-serif;display:flex;align-items:center;justify-content:center}small{display:block;font:600 13px system-ui;color:#8a93a8;text-align:center;margin-top:8px}</style>
+<style>html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 40%,#1c2338,#07090f 70%);color:#ffb52e;font:900 italic 34px system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
+div{text-align:center;letter-spacing:2px;background:linear-gradient(180deg,#fff6c8,#ffc24a 45%,#ff7a3d);-webkit-background-clip:text;background-clip:text;color:transparent;animation:p 1.6s ease-in-out infinite}
+@keyframes p{50%{transform:scale(1.04);filter:drop-shadow(0 0 14px rgba(255,160,60,.5))}}
+small{display:block;font:600 12px system-ui;color:#8a93a8;margin-top:14px;letter-spacing:1px;-webkit-text-fill-color:#8a93a8}
+i{display:block;margin:12px auto 0;width:120px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#ffb52e,transparent);background-size:200% 100%;animation:l 1s linear infinite}@keyframes l{to{background-position:-200% 0}}</style>
 </head>
 <body>
-<div>JET RAIDERS<small id="ld">Loading…</small></div>
+<div>JET RAIDERS<i></i><small id="ld">Loading…</small></div>
 <script>
 // Loader: runs the newest game code available — a downloaded update (instant, no reinstall) or the code bundled in the app.
 (function () {

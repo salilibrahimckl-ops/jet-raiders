@@ -10,7 +10,8 @@ function overlapsSolid(solids, x, y, w, h) {
 function stepBody(p, inp, dt, map) {
   const g = 1250 * map.grav, jetA = g * 2.0;
   p.cr = !!(inp.cr && p.onGround);
-  const target = clamp(inp.mx, -1, 1) * (p.cr ? 95 : 200) * (inp.fire ? 0.8 : 1);
+  const wt = p.inv ? ((WEAPONS[p.inv[p.slot]] || {}).wt || 1) : 1;   // heavier guns = slower soldier
+  const target = clamp(inp.mx, -1, 1) * (p.cr ? 95 : 200) * wt * (inp.fire ? 0.8 : 1);
   // inertia: speed builds up gradually and the soldier glides to a stop (more drift in the air)
   const pushing = Math.abs(target) > 1, reversing = pushing && Math.sign(target) !== Math.sign(p.vx) && Math.abs(p.vx) > 5;
   const acc = p.onGround ? (reversing ? 1100 : pushing ? 620 : 850) : (reversing ? 520 : pushing ? 380 : 140);
@@ -61,6 +62,7 @@ function muzzle(p) {
 function fireLogic(p, inp, dt) {
   const key = p.inv[p.slot], W = WEAPONS[key];
   p.cool -= dt; p.nadeCool -= dt;
+  p.bloom = Math.max(0, (p.bloom || 0) - dt * 1.6);   // recoil settles when you stop firing
   if (inp.swap) { p.slot ^= 1; p.reloadT = 0; p.cool = Math.max(p.cool, 0.22); return null; }
   if (p.reloadT > 0) { p.reloadT -= dt; if (p.reloadT <= 0) { p.reloadT = 0; p.ammo[p.slot] = WEAPONS[p.inv[p.slot]].mag; } }
   if (inp.reload && p.reloadT <= 0 && p.ammo[p.slot] < W.mag) p.reloadT = W.reload;
@@ -73,8 +75,9 @@ function fireLogic(p, inp, dt) {
       p.ammo[p.slot]--; p.cool = W.rate;
       if (p.ammo[p.slot] === 0) p.reloadT = W.reload;
       const m = muzzle(p);
-      const mv = Math.min(1, Math.hypot(p.vx, p.vy) / 260);
-      return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0, c: p.cr ? 1 : 0, m: Math.round(mv * 10) / 10 };
+      const mv = Math.min(1, Math.hypot(p.vx, p.vy) / 220) + (p.bloom || 0);
+      p.bloom = Math.min(1.2, (p.bloom || 0) + (W.bloom || 0.15));
+      return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0, c: p.cr ? 1 : 0, m: Math.round(Math.min(2, mv) * 10) / 10 };
     } else if (p.reloadT <= 0) p.reloadT = W.reload;
   }
   return null;
@@ -84,7 +87,7 @@ function makeBullets(shot, owner, team, real) {
   const W = WEAPONS[shot.w], r = rng(shot.s), out = [];
   const L = 10 + W.len;
   for (let i = 0; i < W.pellets; i++) {
-    const a = shot.a + (r() - 0.5) * 2 * W.spread * (shot.c ? 0.5 : 1) * (0.55 + 0.9 * (shot.m || 0));  // still = accurate, moving = spray
+    const a = shot.a + (r() - 0.5) * 2 * Math.max(W.spread, 0.004) * (shot.c ? 0.5 : 1) * (0.5 + 0.9 * (shot.m || 0));  // still + short bursts = accurate
     const sp = W.speed * (W.pellets > 1 ? 0.85 + r() * 0.3 : 1);
     out.push({ x: shot.x, y: shot.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: W.range / W.speed, dmg: W.dmg, owner, team, w: shot.w, real,
       sx: shot.x + Math.cos(a) * L, sy: shot.y + Math.sin(a) * L, age: 0 });
@@ -491,13 +494,13 @@ class Game {
       const W = WEAPONS[p.inv[p.slot]];
       const tx = tgt.x + PW / 2, ty = tgt.y + 22, d = Math.hypot(tx - cx, ty - cy);
       const lead = Math.min(0.5, d / W.speed) * [0.2, 0.5, 0.8][sk];
-      ai.errT -= dt; if (ai.errT <= 0) { ai.errT = 0.4; ai.err = (Math.random() - 0.5) * 2 * [0.2, 0.1, 0.04][sk]; }
+      ai.errT -= dt; if (ai.errT <= 0) { ai.errT = 0.4; ai.err = (Math.random() - 0.5) * 2 * [0.22, 0.12, 0.05][sk]; }
       let want = Math.atan2(ty + tgt.vy * lead - cy - (W.rocket ? -10 : 0), tx + tgt.vx * lead - cx) + ai.err;
       if (ai.doNade) want -= 0.35 * Math.sign(Math.cos(want));
       p.ang = lerpAng(p.ang, want, Math.min(1, [5, 9, 15][sk] * dt));
       if (ai.los) ai.seen += dt;
       let ad = want - p.ang; while (ad > Math.PI) ad -= 2 * Math.PI; while (ad < -Math.PI) ad += 2 * Math.PI;
-      fire = ai.los && ai.seen > [0.65, 0.35, 0.16][sk] && d < W.range * 0.95 && Math.abs(ad) < 0.25 && !((W.rocket || W.gl) && d < 130);
+      fire = ai.los && ai.seen > [0.75, 0.42, 0.2][sk] && (p.bloom || 0) < [0.9, 0.7, 0.5][sk] && d < W.range * 0.95 && Math.abs(ad) < 0.25 && !((W.rocket || W.gl) && d < 130);
       if (!ai.los && mx) p.ang = lerpAng(p.ang, mx > 0 ? 0 : Math.PI, 4 * dt);
     } else if (mx) p.ang = lerpAng(p.ang, mx > 0 ? 0 : Math.PI, 4 * dt);
     const inp = { mx, jet, fire, swap: !!ai.doSwap, nade: !!(ai.doNade && tgt), reload: false, pick: false };
