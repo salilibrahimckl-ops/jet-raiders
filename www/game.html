@@ -191,6 +191,50 @@
   #lcode { color: var(--gold); }
   .big::after, .tile.primary::after { background: linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent); }
   @media (max-height: 460px) { .mlogo h1.logo { font-size: 36px; letter-spacing: 3px; } .mlogo .tag { font-size: 10px; letter-spacing: 4px; } .pchip canvas, #mpreview { width: 44px; height: 54px; } .mmain { padding-top: 2px; } }
+
+  /* ===== premium match setup ===== */
+  #setup { padding: 0; align-items: stretch; justify-content: stretch; }
+  .setup { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; background: linear-gradient(120deg, rgba(10,12,15,0.96), rgba(20,24,30,0.9)), repeating-linear-gradient(45deg, rgba(214,166,72,0.03) 0 2px, transparent 2px 12px);
+    padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .shead { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; border-bottom: 1px solid rgba(214,166,72,0.25); }
+  .shead h2 { margin: 0; font-size: 22px; letter-spacing: 3px; }
+  .ssub { color: var(--dim); font-size: 12px; letter-spacing: 0.5px; }
+  .sback { width: 40px; height: 40px; font-size: 26px; line-height: 1; color: var(--gold); background: rgba(214,166,72,0.1); border: 1px solid rgba(214,166,72,0.4); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  .sbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; padding-top: 8px; overflow: hidden; }
+  .scol, .sopts { min-height: 0; overflow-y: auto; padding-right: 4px; }
+  .lbl2 { font-size: 10px; font-weight: 900; letter-spacing: 3px; color: var(--gold); margin: 6px 0 6px; display: flex; align-items: center; gap: 8px; }
+  .lbl2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(214,166,72,0.4), transparent); }
+  .modes2 { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+  .mcard { flex: 0 0 auto; width: 112px; height: 84px; scroll-snap-align: start; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
+    background: linear-gradient(160deg, rgba(40,46,54,0.95), rgba(16,19,23,0.95)); border: 1px solid rgba(255,255,255,0.1); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); transition: transform .12s; }
+  .mcard svg { width: 30px; height: 30px; stroke: #b8b29e; fill: none; stroke-width: 2; }
+  .mcard b { font-size: 10.5px; letter-spacing: 1px; line-height: 1.15; color: #d8d2c0; }
+  .mcard.on { background: linear-gradient(160deg, #4a3e1c, #22200f); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+  .mcard.on svg { stroke: var(--gold); } .mcard.on b { color: var(--gold); }
+  .mcard.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--gold); }
+  .mcard:active { transform: scale(0.96); }
+  .maps2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .mthumb { position: relative; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; background: #111 center / cover no-repeat; border: 1px solid rgba(255,255,255,0.12); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); transition: transform .12s; }
+  .mthumb span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.5px; text-align: left; background: linear-gradient(transparent, rgba(0,0,0,0.85)); color: #f0ead8; }
+  .mthumb i { position: absolute; top: 4px; right: 4px; font-size: 7.5px; font-style: normal; font-weight: 900; letter-spacing: 1px; padding: 2px 5px; background: rgba(0,0,0,0.65); color: var(--gold); }
+  .mthumb.on { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+  .mthumb.on::before { content: '✔'; position: absolute; bottom: 5px; right: 6px; z-index: 1; font-size: 12px; color: #1a1408; background: var(--gold); width: 18px; height: 18px; display: grid; place-items: center; }
+  .mthumb:active { transform: scale(0.97); }
+  .srow2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .srow2 .k { font-size: 11px; font-weight: 800; letter-spacing: 1.5px; color: #a8a494; text-transform: uppercase; }
+  .stepper { display: flex; align-items: center; min-width: 0; }
+  .stepper button { width: 34px; height: 34px; font-size: 20px; color: var(--gold); background: rgba(214,166,72,0.08); border: 1px solid rgba(214,166,72,0.35); }
+  .stepper button:first-child { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px); } .stepper button:last-child { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+  .stepper .v { min-width: 118px; height: 34px; display: grid; place-items: center; padding: 0 8px; font-size: 12.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #f0ead8; background: rgba(0,0,0,0.35); border-top: 1px solid rgba(214,166,72,0.35); border-bottom: 1px solid rgba(214,166,72,0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stepper .dots { display: flex; gap: 2px; justify-content: center; margin-top: 2px; }
+  .hidsel { display: none; }
+  .sfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid rgba(214,166,72,0.25); }
+  .ssum { color: #c8c2b0; font-size: 12px; letter-spacing: 0.5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ssum b { color: var(--gold); }
+  .sfoot .big { min-width: 190px; font-size: 18px; letter-spacing: 4px; padding: 12px 22px; }
+  #r_net .segs .seg { flex: 1; }
+  @media (max-width: 700px) { .sbody { grid-template-columns: 1fr; overflow-y: auto; } .scol, .sopts { overflow: visible; } .maps2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-height: 420px) { .mcard { height: 70px; width: 100px; } .mcard svg { width: 24px; height: 24px; } .shead h2 { font-size: 18px; } .stepper button, .stepper .v { height: 30px; } .stepper button { width: 30px; } }
 </style>
 </head>
 <body>
@@ -232,26 +276,29 @@
 </section>
 
 <section class="screen" id="setup">
-  <div class="panel">
-    <h2 id="setuptitle">Match Settings</h2>
-    <div class="segs" id="modes"></div>
-    <p class="desc" id="modedesc"></p>
-    <div class="maps" id="maps"></div>
-    <div class="opts">
-      <label class="f">Time limit<select id="o_time"></select></label>
-      <label class="f" id="r_limit">Score to win<select id="o_limit"></select></label>
-      <label class="f" id="r_lives">Lives each<select id="o_lives"></select></label>
-      <label class="f">Bots<select id="o_bots"></select></label>
-      <label class="f">Bot skill<select id="o_skill"></select></label>
-      <label class="f">Movement<select id="o_move"></select></label>
-      <label class="f">Game speed<select id="o_speed"></select></label>
+  <div class="setup">
+    <div class="shead"><button class="sback" data-back>‹</button><div><h2 id="setuptitle">Play vs Bots</h2><span class="ssub" id="modedesc"></span></div></div>
+    <div class="sbody">
+      <div class="scol">
+        <div class="lbl2">GAME MODE</div>
+        <div class="modes2" id="modes"></div>
+        <div class="lbl2">BATTLEFIELD</div>
+        <div class="maps2" id="maps"></div>
+      </div>
+      <div class="sopts">
+        <div class="lbl2">MATCH RULES</div>
+        <div id="steppers"></div>
+        <div id="r_net">
+          <div class="lbl2">CONNECTION</div>
+          <div class="segs" id="netseg"><button class="seg" data-k="p2p">📱 Phone hosts</button><button class="seg" data-k="relay">☁ Cloud server</button></div>
+        </div>
+        <div class="hidsel">
+          <select id="o_time"></select><select id="o_limit"></select><select id="o_lives"></select><select id="o_bots"></select><select id="o_skill"></select><select id="o_move"></select><select id="o_speed"></select>
+          <span id="r_limit"></span><span id="r_lives"></span>
+        </div>
+      </div>
     </div>
-    <div id="r_net" style="margin-top:12px">
-      <label class="f">Connection</label>
-      <div class="segs" id="netseg"><button class="seg" data-k="p2p">📱 Phone hosts (direct)</button><button class="seg" data-k="relay">☁ Cloud server</button></div>
-      <p class="desc">Phone host: free, direct link, lowest lag. Cloud server: use if friends can't connect directly.</p>
-    </div>
-    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="setupgo">Start</button></div>
+    <div class="sfoot"><div id="ssum" class="ssum"></div><button class="big" id="setupgo">START</button></div>
   </div>
 </section>
 

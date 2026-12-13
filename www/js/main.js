@@ -43,13 +43,20 @@ function buildMenus() {
   const sw = $('#swatches'); sw.innerHTML = '';
   SUIT_COLORS.forEach(c => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.onclick = () => { S.prof.color = c; markSw(); }; sw.appendChild(b); });
   // modes
+  const ICON = {
+    ffa: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><circle cx="16" cy="16" r="3"/><path d="M16 2v7M16 23v7M2 16h7M23 16h7"/></svg>',
+    surv: '<svg viewBox="0 0 32 32"><path d="M16 4l10 4v8c0 7-5 11-10 13C11 27 6 23 6 16V8z"/><path d="M16 11v10M11 16h10"/></svg>',
+    tdm: '<svg viewBox="0 0 32 32"><circle cx="10" cy="12" r="4"/><circle cx="22" cy="12" r="4"/><path d="M3 27c0-5 3-8 7-8s7 3 7 8M15 27c0-5 3-8 7-8s7 3 7 8"/></svg>',
+    tsurv: '<svg viewBox="0 0 32 32"><path d="M16 3l11 4v8c0 8-5 12-11 14C10 27 5 23 5 15V7z"/><circle cx="12" cy="14" r="2.5"/><circle cx="20" cy="14" r="2.5"/><path d="M8 23c1-3 2-4 4-4s3 1 4 4M16 23c1-3 2-4 4-4s3 1 4 4"/></svg>',
+    ctf: '<svg viewBox="0 0 32 32"><path d="M8 29V3"/><path d="M8 4h16l-4 6 4 6H8"/></svg>',
+  };
   const mb = $('#modes'); mb.innerHTML = '';
-  for (const k in MODES) { const b = document.createElement('button'); b.className = 'seg'; b.dataset.k = k; b.textContent = MODES[k].name; b.onclick = () => { S.cfg.mode = k; if (k === 'ctf' && S.cfg.limit > 7) S.cfg.limit = 3; if (k !== 'ctf' && S.cfg.limit < 10) S.cfg.limit = 20; refreshSetup(); }; mb.appendChild(b); }
+  for (const k in MODES) { const b = document.createElement('button'); b.className = 'mcard'; b.dataset.k = k; b.innerHTML = ICON[k] + '<b>' + MODES[k].name.toUpperCase() + '</b>'; b.onclick = () => { S.cfg.mode = k; if (k === 'ctf' && S.cfg.limit > 7) S.cfg.limit = 3; if (k !== 'ctf' && S.cfg.limit < 10) S.cfg.limit = 20; refreshSetup(); }; mb.appendChild(b); }
   const mp = $('#maps'); mp.innerHTML = '';
   for (const m of MAPS) {
-    const b = document.createElement('button'); b.className = 'mapcard'; b.dataset.k = m.id;
-    const T = THEMES[m.theme]; b.style.background = 'linear-gradient(180deg,' + T.sky.join(',') + ')';
-    b.innerHTML = '<span class="ground" style="background:' + T.plat + ';border-top:4px solid ' + T.top + '"></span><b>' + m.name + '</b>' + (m.grav < 1 ? '<i>low gravity</i>' : '');
+    const b = document.createElement('button'); b.className = 'mthumb'; b.dataset.k = m.id;
+    b.style.backgroundImage = 'url(' + mapThumb(m) + ')';
+    b.innerHTML = '<span>' + m.name + '</span>' + (m.grav < 1 ? '<i>LOW GRAVITY</i>' : m.indoor ? '<i>UNDERGROUND</i>' : m.bg && m.bg.length ? '<i>BUILDINGS</i>' : '');
     b.onclick = () => { S.cfg.map = m.id; refreshSetup(); }; mp.appendChild(b);
   }
 }
@@ -123,8 +130,8 @@ function saveProf() { S.prof.name = ($('#pname').value || 'Raider').slice(0, 14)
 function opt(sel, vals, cur, fmt) { const e = $(sel); e.innerHTML = vals.map(v => '<option value="' + v + '"' + (v == cur ? ' selected' : '') + '>' + fmt(v) + '</option>').join(''); }
 function refreshSetup() {
   const c = S.cfg, M = MODES[c.mode];
-  document.querySelectorAll('#modes .seg').forEach(b => b.classList.toggle('on', b.dataset.k === c.mode));
-  document.querySelectorAll('#maps .mapcard').forEach(b => b.classList.toggle('on', b.dataset.k === c.map));
+  document.querySelectorAll('#modes .mcard').forEach(b => b.classList.toggle('on', b.dataset.k === c.mode));
+  document.querySelectorAll('#maps .mthumb').forEach(b => b.classList.toggle('on', b.dataset.k === c.map));
   $('#modedesc').textContent = M.desc;
   opt('#o_time', [3, 5, 8, 10, 15], c.time, v => v + ' min');
   const lims = c.mode === 'ctf' ? [1, 3, 5, 7] : [10, 20, 30, 50, 100];
@@ -140,8 +147,44 @@ function refreshSetup() {
   opt('#o_speed', [0.5, 0.6, 0.7, 0.8, 0.9, 1], c.speed || 0.7, v => ({ 0.5: 'Very slow', 0.6: 'Slow', 0.7: 'Relaxed', 0.8: 'Moderate', 0.9: 'Normal', 1: 'Fast' })[v]);
   $('#r_net').style.display = S.setupFor === 'host' ? '' : 'none';
   document.querySelectorAll('#netseg .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net));
-  $('#setupgo').textContent = S.setupFor === 'local' ? 'START MATCH' : S.setupFor === 'lobby' ? 'SAVE SETTINGS' : 'CREATE ROOM';
+  $('#setupgo').textContent = S.setupFor === 'local' ? 'START ▸' : S.setupFor === 'lobby' ? 'SAVE ▸' : 'CREATE ROOM ▸';
+  renderSteppers();
   $('#setuptitle').textContent = S.setupFor === 'local' ? 'Play vs Bots' : 'Online Match Settings';
+}
+// miniature preview drawn from the real map
+const THUMBS = {};
+function mapThumb(m) {
+  if (THUMBS[m.id]) return THUMBS[m.id];
+  const T = THEMES[m.theme], W = 320, H = 180, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, H); T.sky.forEach((col, i) => gr.addColorStop(i / (T.sky.length - 1), col)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  if (T.stars) { g.fillStyle = '#fff'; for (let i = 0; i < 40; i++) g.fillRect((i * 73) % W, (i * 37) % (H * 0.6), 1, 1); }
+  if (T.sun) { g.fillStyle = T.sun[0]; g.beginPath(); g.arc(W * T.sun[1], H * T.sun[2], 14, 0, 7); g.fill(); }
+  if (T.layers[0]) { g.fillStyle = T.layers[0][1]; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 16) g.lineTo(x, H * 0.55 - Math.abs(Math.sin(x * 0.03 + m.W)) * 40); g.lineTo(W, H); g.fill(); }
+  const sc = Math.min(W / m.W, H / (m.floor + 60)), ox = (W - m.W * sc) / 2, oy = H - (m.floor + 60) * sc;
+  g.save(); g.translate(ox, oy); g.scale(sc, sc);
+  for (const r of (m.bg || [])) { g.fillStyle = shade(T.plat, 0.45); g.fillRect(r[0], r[1], r[2], r[3]); }
+  for (const r of m.solids) { if (r[0] < 0 || r[0] >= m.W) continue; g.fillStyle = T.plat; g.fillRect(r[0], r[1], r[2], r[3]); g.fillStyle = T.top; g.fillRect(r[0], r[1], r[2], 14); }
+  g.restore();
+  const v = g.createLinearGradient(0, 0, 0, H); v.addColorStop(0.5, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.35)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  return (THUMBS[m.id] = c.toDataURL('image/jpeg', 0.85));
+}
+// arrow selectors (‹ value ›) that drive the hidden selects
+function renderSteppers() {
+  const c = S.cfg, M = MODES[c.mode];
+  const rows = [['o_time', 'Time limit', true], ['o_limit', M.lives ? null : (c.mode === 'ctf' ? 'Flags to win' : 'Kills to win'), !M.lives], ['o_lives', 'Lives', M.lives], ['o_bots', 'Bots', true], ['o_skill', 'Bot skill', true], ['o_move', 'Movement', true], ['o_speed', 'Game speed', true]];
+  const box = $('#steppers'); box.innerHTML = '';
+  for (const [id, label, vis] of rows) {
+    if (!vis) continue;
+    const sel = $('#' + id), row = document.createElement('div'); row.className = 'srow2';
+    const txt = (sel.options[sel.selectedIndex] || {}).text || '';
+    row.innerHTML = '<span class="k">' + label + '</span><div class="stepper"><button>‹</button><div class="v">' + esc(txt.replace(/\s*\(.*\)/, '')) + '</div><button>›</button></div>';
+    const [prev, , next] = row.querySelector('.stepper').children;
+    const move = (d) => { sel.selectedIndex = (sel.selectedIndex + d + sel.options.length) % sel.options.length; readSetup(); refreshSetup(); };
+    prev.onclick = () => move(-1); next.onclick = () => move(1);
+    box.appendChild(row);
+  }
+  const map = MAP_BY_ID[c.map];
+  $('#ssum').innerHTML = '<b>' + M.name.toUpperCase() + '</b> · ' + (map ? map.name : '') + ' · ' + c.time + ' min · ' + c.bots + ' bots · ' + ['Easy', 'Normal', 'Hard'][c.skill];
 }
 function readSetup() {
   S.cfg.time = +$('#o_time').value; S.cfg.limit = +$('#o_limit').value; S.cfg.lives = +$('#o_lives').value; S.cfg.bots = +$('#o_bots').value; S.cfg.skill = +$('#o_skill').value; S.cfg.speed = +$('#o_speed').value; S.cfg.move = $('#o_move').value;
