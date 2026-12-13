@@ -148,6 +148,49 @@
     #lcode { font-size: 40px; }
   }
   @media (max-width: 560px) { .menu-grid { grid-template-columns: 1fr; } .opts { grid-template-columns: 1fr 1fr; } .maps { grid-template-columns: repeat(2, 1fr); } }
+
+  /* ===== CLASSIC PRO THEME (gunmetal · olive · gold, chamfered tactical panels) ===== */
+  :root { --acc: #d6a648; --acc2: #a8782a; --ink: #ece7da; --dim: #9a9686; --gold: #e8c36a; --olive: #4e5a32; --metal: #171b20; --line: rgba(214,166,72,0.28); }
+  html, body { background: #0c0e11; }
+  .panel { border-radius: 0; border: 1px solid rgba(214,166,72,0.35); border-top: 3px solid var(--acc); background: linear-gradient(180deg, rgba(26,30,36,0.96), rgba(12,14,17,0.96));
+    clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); box-shadow: none; }
+  h2 { text-transform: uppercase; letter-spacing: 2px; color: var(--gold); font-size: 20px; }
+  .big { border-radius: 0; background: linear-gradient(180deg, #f0cf7a, #c8932f 55%, #a8742a); color: #1a1408; box-shadow: none; letter-spacing: 2px; border: 1px solid #f3d892;
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  .big:active { transform: translateY(1px); box-shadow: none; filter: brightness(0.92); }
+  .mid, .ibtn { border-radius: 0; background: rgba(30,35,42,0.9); border: 1px solid rgba(214,166,72,0.35); text-transform: uppercase; letter-spacing: 1px; font-size: 13px;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  .seg, .chip { border-radius: 0; background: rgba(30,35,42,0.9); border: 1px solid rgba(255,255,255,0.12); text-transform: uppercase; letter-spacing: 0.5px; font-size: 12px; }
+  .seg.on, .chip.on { background: linear-gradient(180deg, #e8c36a, #b8862e); color: #1a1408; border-color: #f3d892; }
+  select, input[type=text] { border-radius: 0; background: rgba(12,14,17,0.9); border: 1px solid rgba(214,166,72,0.3); }
+  .mapcard { border-radius: 0; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  .mapcard.on { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+  .sw { border-radius: 2px; }
+  #menu { background: linear-gradient(90deg, rgba(8,9,11,0.9) 0%, rgba(8,9,11,0.45) 50%, rgba(8,9,11,0.15) 100%), repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 3px); }
+  .mlogo h1.logo { font-style: normal; letter-spacing: 4px; background: linear-gradient(180deg, #fff3cf 0%, #e8c36a 40%, #b8862e 75%, #7a5418 100%); -webkit-background-clip: text; background-clip: text;
+    filter: drop-shadow(0 2px 0 #2a1d08) drop-shadow(0 8px 16px rgba(0,0,0,0.7)); }
+  .mlogo .tag { letter-spacing: 5px; font-size: 12px; color: var(--gold); font-weight: 800; text-shadow: 0 1px 3px #000; }
+  .mlogo .tag::before { content: ''; display: inline-block; width: 26px; height: 2px; background: var(--gold); vertical-align: middle; margin-right: 10px; }
+  .tile { border-radius: 0; background: linear-gradient(90deg, rgba(24,28,34,0.95), rgba(14,16,20,0.9)); border: 1px solid rgba(214,166,72,0.3); border-left: 4px solid var(--olive); box-shadow: none;
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
+  .tile b { letter-spacing: 2px; font-size: 17px; } .tile small { color: #a8a494; letter-spacing: 0.5px; }
+  .tile .ti { border-radius: 0; background: rgba(214,166,72,0.12); border: 1px solid rgba(214,166,72,0.4); color: var(--gold); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+  .tile.primary { background: linear-gradient(90deg, #e8c36a, #c8932f 60%, #a8742a); color: #1a1408; border: 1px solid #f3d892; border-left: 4px solid #fff0c0; }
+  .tile.primary .ti { background: rgba(0,0,0,0.18); border-color: rgba(0,0,0,0.3); color: #1a1408; }
+  .tile.primary small { color: #3a2a0a; }
+  .pchip { border-radius: 0; background: rgba(18,21,26,0.85); border: 1px solid rgba(214,166,72,0.35); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  .pchip canvas { border-radius: 0; background: radial-gradient(circle at 50% 60%, rgba(214,166,72,0.3), transparent 70%); }
+  .pchip small { color: var(--gold); }
+  .rank { color: var(--gold); } .rank i { background: linear-gradient(90deg, #b8862e, #f0cf7a); border-radius: 0; } .rank::after { border-radius: 0; }
+  #b_update.new { background: linear-gradient(180deg, #5f7a3a, #3e5226); border-color: #a8c070; color: #f0f6e0; animation: pulse2 1.8s infinite; }
+  @keyframes pulse2 { 50% { box-shadow: 0 0 0 5px rgba(168,192,112,0.25); } }
+  .xpbox { border-radius: 0; background: rgba(214,166,72,0.12); border-color: rgba(214,166,72,0.5); color: var(--gold); }
+  #e_title { letter-spacing: 2px; text-transform: uppercase; font-style: normal; }
+  table th { color: var(--gold); text-transform: uppercase; letter-spacing: 1px; } tr.me td { color: var(--gold); }
+  #board .inner { border-radius: 0; border: 1px solid rgba(214,166,72,0.4); border-top: 3px solid var(--acc); background: rgba(16,18,22,0.96); }
+  #lcode { color: var(--gold); }
+  .big::after, .tile.primary::after { background: linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent); }
+  @media (max-height: 460px) { .mlogo h1.logo { font-size: 36px; letter-spacing: 3px; } .mlogo .tag { font-size: 10px; letter-spacing: 4px; } .pchip canvas, #mpreview { width: 44px; height: 54px; } .mmain { padding-top: 2px; } }
 </style>
 </head>
 <body>
@@ -159,9 +202,9 @@
     <div class="mtools"><button class="ibtn" id="b_update">⟳ Update</button><button class="ibtn" id="b_settings">⚙ Settings</button></div>
   </div>
   <div class="mmain">
-    <div class="mlogo"><h1 class="logo">JET RAIDERS</h1><p class="tag">Jetpack warfare · online with friends or vs bots</p><small id="ver"></small></div>
+    <div class="mlogo"><h1 class="logo">JET RAIDERS</h1><p class="tag">TACTICAL JETPACK WARFARE</p><small id="ver"></small></div>
     <div class="mtiles">
-      <button class="tile primary" id="b_bots"><span class="ti">▶</span><span><b>PLAY VS BOTS</b><small>Practice on 6 maps · 5 modes</small></span></button>
+      <button class="tile primary" id="b_bots"><span class="ti">▶</span><span><b>PLAY VS BOTS</b><small>Practice on 8 maps · 5 modes</small></span></button>
       <button class="tile" id="b_host"><span class="ti">⚑</span><span><b>HOST ONLINE</b><small>Create a room, invite friends</small></span></button>
       <button class="tile" id="b_join"><span class="ti">⇢</span><span><b>JOIN WITH CODE</b><small>Enter a friend's 4-letter code</small></span></button>
     </div>

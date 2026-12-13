@@ -16,9 +16,10 @@ const S = {
   lobbyRo: [], helloTimer: 0, deathAt: 0, killer: 0, view: null, tickN: 0,
 };
 S.prof.costume = fixCostume(S.prof.costume);
-const SET_DEF = { aimTurn: 1, aimLine: false, aimSmooth: 1, fireVib: true, stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
+const SET_DEF = { aimTurn: 3, aimLine: false, aimSmooth: 0, fireVib: true, stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
   quality: 'auto', zoom: 'normal', shake: true, fps: false, names: true, weather: true, dmg: true, vol: 0.8, music: 0.45, sfx: 0.9, amb: 0.6, snd: true, ping: true };
 const SET = Object.assign({}, SET_DEF, JSON.parse(localStorage.getItem('jr_set') || '{}'));
+if (!localStorage.getItem('jr_mig3')) { SET.aimTurn = 3; SET.aimSmooth = 0; try { localStorage.setItem('jr_mig3', '1'); localStorage.setItem('jr_set', JSON.stringify(SET)); } catch (e) {} }
 if (localStorage.getItem('jr_snd') === '0') SET.snd = false;
 function applySettings() {
   SND.on = SET.snd; sndVolumes();
@@ -76,7 +77,7 @@ const SCHEMA = {
     ['stickType', 'Joystick position', [['float', 'Follows thumb'], ['fixed', 'Fixed']]],
     ['fireMode', 'Shooting', [['auto', 'Push aim stick'], ['button', 'Fire button']]],
     ['fireAt', 'Shoot when aim stick is pushed', 'range', 0.25, 0.9, 0.05, v => Math.round(v * 100) + '%'],
-    ['aimTurn', 'Aim turning speed (lower = finer control)', [[0, 'Slow & precise'], [1, 'Medium'], [2, 'Fast'], [3, 'Instant']]],
+    ['aimTurn', 'Aim turning speed (lower = finer control)', [[3, 'Instant'], [2, 'Fast'], [1, 'Medium'], [0, 'Precise']]],
     ['aimSmooth', 'Aim smoothing (steadier aim)', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['aimAssist', 'Aim assist', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['lefty', 'Left-handed (swap sticks)', 'toggle'],
@@ -511,9 +512,9 @@ function readInput() {
     if (IN.aimT != null) {
       // controlled turning: the aim rotates toward the stick at a limited speed, slowing near the target for fine adjustment
       let d = IN.aimT - IN.aim; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      const maxTurn = [2.2, 4, 7, 99][SET.aimTurn == null ? 1 : SET.aimTurn] * TICK, ease = Math.min(1, 0.25 + Math.abs(d) * 1.2);
+      const maxTurn = [5, 9, 16, 99][SET.aimTurn == null ? 3 : SET.aimTurn] * TICK, ease = Math.min(1, 0.25 + Math.abs(d) * 1.2);
       const step = clamp(d, -maxTurn * ease, maxTurn * ease);
-      IN.aim = lerpAng(IN.aim, IN.aim + step, [1, 0.6, 0.35][SET.aimSmooth == null ? 1 : SET.aimSmooth]);
+      IN.aim = lerpAng(IN.aim, IN.aim + step, [1, 0.6, 0.35][SET.aimSmooth == null ? 0 : SET.aimSmooth]);
     }
     fire = SET.fireMode === 'button' ? !!IN.fireHeld : (r.active && Math.hypot(r.dx, r.dy) > SET.fireAt);
     if (r.active && SET.aimAssist) IN.aim = assistAim(IN.aim, SET.aimAssist === 2 ? 0.16 : 0.08);
