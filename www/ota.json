@@ -1,4 +1,4 @@
 {
   "files": ["game.html", "js/data.js", "js/sim.js", "js/render.js", "js/audio.js", "js/net.js", "js/main.js"],
-  "minApk": 7
+  "minApk": 14
 }
