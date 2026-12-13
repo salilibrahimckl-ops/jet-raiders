@@ -195,6 +195,7 @@ function makeGame(humans) {
     g.addPlayer(100 + i, { name: names[i % names.length], costume: randomCostume(), color: SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0], team, bot: true, skill: c.skill });
   }
   g.onEvent = (e) => handleEvent(e, true);
+  g.onFx = (t, x, y) => fxImpact(x, y, t);
   return g;
 }
 
@@ -362,7 +363,7 @@ function clientTick(dt, inp) {
       R.flashes.set(me.id, R.t);
       if (sh.w !== 'nade' && !WEAPONS[sh.w].beam && !WEAPONS[sh.w].rocket) fxCasing(sh.x, sh.y, sh.a);
       if (sh.w === 'nade') sfxShot('nade');
-      else { sfxShot(sh.w); if (!WEAPONS[sh.w].rocket) for (const b of makeBullets(sh, me.id, myTeam(), false)) S.cBullets.push(b); }
+      else { sfxShot(sh.w); camKick(sh.w, sh.a); if (!WEAPONS[sh.w].rocket) for (const b of makeBullets(sh, me.id, myTeam(), false)) S.cBullets.push(b); }
     }
     if (inp.pick) S.pickN++;
     if (inp.reload && me.reloadT > 0) sfxReload();
@@ -375,6 +376,7 @@ function clientTick(dt, inp) {
       sh: S.shots.map(s => ({ n: s.n, x: s.x, y: s.y, a: s.a, w: s.w, s: s.s })) });
   }
 }
+function camKick(w, a) { const W = WEAPONS[w]; if (!W) return; R.kick = Math.min(10, (R.kick || 0) + (W.rocket ? 7 : W.zoom ? 6 : W.pellets > 1 ? 5 : W.dmg > 18 ? 2.5 : 1.4)); R.kickA = a; }
 function myTeam() { const i = S.info.get(S.myId); return i ? i.team : ''; }
 
 // ---------------- events / effects ----------------
@@ -395,9 +397,10 @@ function handleEvent(e, isHost) {
       R.flashes.set(e.o, R.t);
       if ((e.o !== me || isHost) && !e.r && !WEAPONS[e.w].beam && Math.abs(e.x - R.cam.x) < 900) fxCasing(e.x, e.y, e.a);
       if (e.o !== me) { sfxShot(e.w, volAt(e.x, e.y) * 0.8); if (!isHost && !e.r) for (const b of makeBullets(e, e.o, teamOf(e.o), false)) S.cBullets.push(b); }
-      else if (isHost) sfxShot(e.w);
+      else if (isHost) { sfxShot(e.w); camKick(e.w, e.a); }
       break;
     }
+    case 'ml': fxSparks(R.cam.x, R.cam.y, 0); sfxHit(true); break;
     case 'nt': if (e.id !== me) sfxShot('nade', 0.5); else if (isHost) sfxShot('nade'); break;
     case 'x': fxExplosion(e.x, e.y, e.r); sfxBoom(volAt(e.x, e.y)); { const d = Math.hypot(e.x - R.cam.x, e.y - R.cam.y); if (d < 700) R.shake = Math.max(R.shake, 14 * (1 - d / 700)); } break;
     case 'h':
@@ -612,7 +615,7 @@ function frame(nowMs) {
     if (S.role === 'client') {}
     else if (!S.paused) { const p = mySelf(); if (p) p.ang = inp.ang; const ip = applyAim(inp); if (ip.reload && p && !p.dead) sfxReload(); S.game.tick(TICK, S.myId, ip); hostSend(); }
   }
-  if (S.role === 'client') stepBullets(S.cBullets, dt, S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxSparks(x, y, t === 'p' ? 5 : 4, t === 'p' ? '#ff5a3a' : '#ffe08a', 200));
+  if (S.role === 'client') stepBullets(S.cBullets, dt, S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxImpact(x, y, t));
   S.alpha = clamp(acc / TICK, 0, 1);
   if (acc > TICK * 3) acc = 0; // fell far behind: drop backlog instead of speeding up
   perfWatch(dt);
@@ -739,19 +742,32 @@ function doUpdate() {
   location.href = L.url;
 }
 
-// animated menu background
-let menuT = 0, menuMap = null;
+// live bot battle behind the menu
+let menuT = 0, MG = null, menuFocus = 0, menuFocusT = 0;
+function menuGame() {
+  const m = MAPS[(Math.random() * MAPS.length) | 0];
+  const g = new Game({ mode: 'tdm', map: m.id, time: 999, limit: 9999, lives: 3, bots: 0, skill: 1 });
+  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+  for (let i = 0; i < 8; i++) g.addPlayer(200 + i, { name: names[i], costume: randomCostume(), color: SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0], team: i % 2 ? 'b' : 'r', bot: true, skill: 1 });
+  g.onEvent = (e) => { if (e.k === 'x') fxExplosion(e.x, e.y, e.r); else if (e.k === 'b') { R.flashes.set(e.o, R.t); if (!WEAPONS[e.w].beam && !e.r) fxCasing(e.x, e.y, e.a); } else if (e.k === 'k') { const p = g.players.get(e.v); fxGibs(e.x, e.y, p ? TEAM_COL[p.team] : '#888', e.c); } };
+  g.onFx = (t, x, y) => fxImpact(x, y, t);
+  return g;
+}
 function drawMenuBg(dt) {
   menuT += dt;
-  if (!menuMap) menuMap = MAPS[(Math.random() * MAPS.length) | 0];
-  R.cam.x = menuMap.W / 2 + Math.sin(menuT * 0.05) * menuMap.W * 0.3; R.cam.y = menuMap.floor - 300; R.scale = Math.min(R.H / 700, R.W / 1000);
-  drawWorld({ map: menuMap, players: [], me: 0, projs: [], bullets: [], pickups: [], flags: null }, dt);
-  const g = R.ctx; g.fillStyle = 'rgba(8,10,20,0.45)'; g.fillRect(0, 0, R.W, R.H);
-  const pc = $('#preview'); if ($('#custom').classList.contains('on') || $('#menu').classList.contains('on')) {
-    drawPreview(pc, S.prof.costume, S.prof.color, menuT * 2);
-    $('#cname').textContent = COSTUMES[S.prof.costume];
-    const mp = $('#mpreview'); if (mp) drawPreview(mp, S.prof.costume, S.prof.color, menuT * 2);
-  }
+  if (!MG || MG.phase !== 'play' || menuT > 90) { MG = menuGame(); menuT = 0; R.parts.length = 0; }
+  let acc = Math.min(dt, 0.05);
+  for (const p of MG.players.values()) { p.px = p.x; p.py = p.y; }
+  while (acc > 0) { const st = Math.min(TICK, acc); MG.tick(st); acc -= st; }
+  menuFocusT -= dt;
+  let f = MG.players.get(menuFocus);
+  if (!f || f.dead || menuFocusT <= 0) { const alive = [...MG.players.values()].filter(p => !p.dead); if (alive.length) { f = alive[(Math.random() * alive.length) | 0]; menuFocus = f.id; menuFocusT = 7; } }
+  const V = { map: MG.map, players: [...MG.players.values()].map(p => Object.assign({}, p, { suit: TEAM_COL[p.team] })), me: -1, projs: MG.projs, bullets: MG.bullets, pickups: MG.pickups, flags: null, teams: true };
+  if (f) camUpdate({ x: f.x + PW / 2 + 140, y: f.y + 10 }, dt, MG.map, 0.95);
+  drawWorld(V, dt);
+  const pc = $('#preview');
+  if ($('#custom').classList.contains('on')) drawPreview(pc, S.prof.costume, S.prof.color, R.t * 2);
+  if ($('#menu').classList.contains('on')) drawPreview($('#mpreview'), S.prof.costume, S.prof.color, R.t * 2);
 }
 
 // ---------------- boot ----------------

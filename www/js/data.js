@@ -19,13 +19,13 @@ const NADE = { dmg: 95, radius: 160, fuse: 1.9, count: 3 };
 
 // Modular outfits (all original designs): costume = [hat, face, body, pack, skin, accent]
 const PARTS = {
-  hat: ['None', 'Combat Helmet', 'Beret', 'Ninja Hood', 'Space Helmet', 'Bandana', 'Robot Head', 'Cowboy Hat', 'Horned Helmet', 'Crown', 'Chef Hat', 'Spiky Hair', 'Cap', 'Kufi', 'Headphones', 'Samurai Helmet', 'Beanie', 'Mohawk', 'Top Hat', 'Visor Helmet'],
-  face: ['Plain', 'Shades', 'Goggles', 'Gas Mask', 'Beard', 'Moustache', 'Face Mask', 'Eyepatch', 'Cyber Eye', 'War Paint'],
-  body: ['Tactical Vest', 'Hoodie', 'Suit', 'Heavy Armor', 'Thobe', 'Tank Top', 'Space Suit', 'Ninja Gi', 'Jacket'],
-  pack: ['Classic Jet', 'Twin Rockets', 'Wing Jet', 'Barrel Pack', 'Neon Pack'],
+  hat: ['Combat Helmet', 'Helmet + Night Vision', 'Beret', 'Boonie Hat', 'Field Cap', 'Hood', 'Kufi', 'Headset', 'Bandana', 'Bare Head', 'Ushanka', 'Helmet + Visor'],
+  face: ['Clean', 'Sunglasses', 'Ballistic Goggles', 'Gas Mask', 'Full Beard', 'Stubble', 'Shemagh', 'Face Paint', 'Balaclava'],
+  body: ['Woodland', 'Desert', 'Urban', 'Snow', 'Night Ops', 'Digital', 'Tiger Stripe', 'Plain Uniform'],
+  pack: ['Standard Jet', 'Twin Thrusters', 'Heavy Lift', 'Stealth Pack', 'Rocket Pack'],
 };
-const SKINS = ['#f6d1a8', '#eab889', '#cf9564', '#a6714a', '#74492c'];
-const ACCENTS = ['#2b2b2b', '#e9e9e9', '#d4a21c', '#c0392b', '#1f6fd1', '#27ae60', '#8e44ad', '#e67e22', '#16a3a3', '#ff4fa3'];
+const SKINS = ['#f1c9a0', '#dfac7f', '#c48a5c', '#9a6641', '#6b4329'];
+const ACCENTS = ['#2e3226', '#4a4f3a', '#6b5b3e', '#3b4552', '#1f2329', '#7a2e2e', '#2e4a7a', '#8a7a55', '#556b2f', '#5a5a5a'];
 const COSTUMES = PARTS.hat;
 function fixCostume(c) {
   if (typeof c === 'number') return [clamp((c | 0) + 1, 0, PARTS.hat.length - 1), 0, 0, 0, 0, 0];
@@ -34,7 +34,7 @@ function fixCostume(c) {
   return lim.map((n, i) => clamp((c[i] | 0), 0, n - 1));
 }
 function randomCostume() { return [PARTS.hat.length, PARTS.face.length, PARTS.body.length, PARTS.pack.length, SKINS.length, ACCENTS.length].map(n => (Math.random() * n) | 0); }
-const SUIT_COLORS = ['#3f8f4a', '#5b6b3a', '#2f6fd6', '#1c3f7a', '#d64a3a', '#e3a21a', '#8a4fd1', '#1fa6a0', '#e0659b', '#4a4a4a', '#e8e8e8', '#7a5a3a'];
+const SUIT_COLORS = ['#4b5d33', '#6e6a4a', '#8a7650', '#3d4a5a', '#2a2d33', '#5c4a3a', '#6a7a6a', '#7a3a32', '#2f4a6e', '#9a9a8a', '#c2b28a', '#3a5a4a'];
 const TEAM_COL = { r: '#e04848', b: '#3a7bff' };
 const TEAM_NAME = { r: 'Red', b: 'Blue' };
 

@@ -18,6 +18,11 @@ jobs:
         run: mkdir -p www/lib && curl -fsSL -o www/lib/peerjs.min.js https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js
       - name: Stamp version (used by the in-app Update button)
         run: echo "{\"build\":${{ github.run_number }},\"sha\":\"${{ github.sha }}\"}" > www/version.json
+      - name: Bundle game font
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/f && cd /tmp/f && npm init -y >/dev/null && npm i @fontsource/russo-one >/dev/null
+          mkdir -p $GITHUB_WORKSPACE/www/fonts && cp node_modules/@fontsource/russo-one/files/russo-one-latin-400-normal.woff2 $GITHUB_WORKSPACE/www/fonts/russo.woff2
       - run: npm install
       - run: npx cap add android
       - name: App icon

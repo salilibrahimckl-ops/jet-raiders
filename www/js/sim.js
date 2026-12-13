@@ -8,17 +8,17 @@ function overlapsSolid(solids, x, y, w, h) {
 }
 
 function stepBody(p, inp, dt, map) {
-  const g = 1650 * map.grav, jetA = g * 2.05;
+  const g = 2000 * map.grav, jetA = g * 2.25;
   p.cr = !!(inp.cr && p.onGround);
-  const target = clamp(inp.mx, -1, 1) * (p.cr ? 150 : 330);
-  p.vx = approach(p.vx, target, (p.onGround ? 3400 : 2400) * dt);
+  const target = clamp(inp.mx, -1, 1) * (p.cr ? 140 : 310);
+  p.vx = approach(p.vx, target, (p.onGround ? 7000 : 4200) * dt);   // snappy: near-instant start/stop
   const jt = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
   p.jet = jt > 0.05;
-  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 48 * jt * dt); if (p.vy > 0) p.vy *= (1 - 4 * jt * dt); }
-  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 95 : 7) * dt);
+  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 34 * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - 9 * jt * dt); } // strong burst, quickly kills a fall
+  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 75 : 0) * dt);
   p.vy += g * dt;
-  if (p.vy < -680) p.vy = approach(p.vy, -680, 3000 * dt);
-  if (p.vy > 1000) p.vy = 1000;
+  if (p.vy < -560) p.vy = approach(p.vy, -560, 4000 * dt);
+  if (p.vy > 950) p.vy = 950;
   p.vx = clamp(p.vx, -1100, 1100); p.vy = clamp(p.vy, -1100, 1100);
   const S = map.solids;
   // horizontal
@@ -191,6 +191,15 @@ class Game {
     const W = WEAPONS[sh.w]; if (!W || p.inv.indexOf(sh.w) < 0) return;
     if (this.time - p.lastFire < W.rate * 0.45) return; // basic rate guard
     p.lastFire = this.time;
+    // point-blank melee (gun-butt strike)
+    if (this.time - (p.lastMelee || -9) > 0.45) {
+      const cx = p.x + PW / 2, cy = p.y + PH / 2, f = Math.cos(sh.a) >= 0 ? 1 : -1;
+      for (const o of this.players.values()) {
+        if (o.dead || !this.isEnemy(p, o)) continue;
+        const dx = (o.x + PW / 2 - cx) * f, dy = Math.abs(o.y + PH / 2 - cy);
+        if (dx > -4 && dx < 34 && dy < 30) { p.lastMelee = this.time; this.emit({ k: 'ml', id: p.id }); o.vx += f * 380; o.vy -= 160; if (!o.bot) this.emit({ k: 'kb', id: o.id, vx: f * 380, vy: -160 }); this.hurt(o, 45, p.id, 'melee', false); return; }
+      }
+    }
     if (W.rocket) {
       this.projs.push({ id: this.nid++, type: 0, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * W.speed, vy: Math.sin(sh.a) * W.speed, t: 3, owner: p.id, team: p.team });
       this.emit({ k: 'b', x: sh.x, y: sh.y, a: sh.a, w: sh.w, s: sh.s, o: p.id, r: 1 });
@@ -299,6 +308,7 @@ class Game {
     // bullets
     const targets = [...this.players.values()];
     stepBullets(this.bullets, dt, S, targets, this.mode.teams, (t, b, x, y, v, hs) => {
+      if (this.onFx) this.onFx(t, x, y);
       if (t === 'p') this.hurt(v, b.dmg * (hs ? 1.5 : 1), b.owner, b.w, hs);
     });
     // projectiles
