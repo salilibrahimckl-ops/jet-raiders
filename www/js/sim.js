@@ -9,8 +9,8 @@ function overlapsSolid(solids, x, y, w, h) {
 
 // movement styles: 'classic' = quick rocket-boot bursts, hover, snappy walking; 'smooth' = slow with heavy inertia
 const MOVE = {
-  classic: { g: 1350, jet: 2.25, walk: 195, cr: 100, accG: 2200, accA: 1300, decG: 2400, decA: 500, rampUp: 6, rampDn: 7, drain: 32, regenG: 70, regenA: 0, up: 400, fall: 680, drag: 0.35, airVx: 0.12, fallBrake: 4 },
-  smooth:  { g: 1250, jet: 2.0,  walk: 200, cr: 95,  accG: 620,  accA: 380,  decG: 850,  decA: 140, rampUp: 2.4, rampDn: 3.2, drain: 22, regenG: 40, regenA: 4, up: 330, fall: 600, drag: 0.9, airVx: 0.25, fallBrake: 2.2 },
+  classic: { g: 1350, jet: 2.875, walk: 195, cr: 100, accG: 2200, accA: 1300, decG: 2400, decA: 500, rampUp: 6, rampDn: 7, drain: 21.3, regenG: 70, regenA: 0, up: 600, fall: 680, drag: 0.35, airVx: 0.12, fallBrake: 6 },   // jetpack +50% (lift, climb speed, fuel time)
+  smooth:  { g: 1250, jet: 2.5,  walk: 200, cr: 95,  accG: 620,  accA: 380,  decG: 850,  decA: 140, rampUp: 2.4, rampDn: 3.2, drain: 14.7, regenG: 40, regenA: 4, up: 495, fall: 600, drag: 0.9, airVx: 0.25, fallBrake: 3.3 },
 };
 function stepBody(p, inp, dt, map, cfg) {
   const M = MOVE[(cfg && cfg.move) || 'classic'] || MOVE.classic;

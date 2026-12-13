@@ -27,9 +27,11 @@ jobs:
           mkdir -p $GITHUB_WORKSPACE/www/fonts && cp node_modules/@fontsource/russo-one/files/russo-one-latin-400-normal.woff2 $GITHUB_WORKSPACE/www/fonts/russo.woff2
       - run: npm install
       - run: npx cap add android
-      - name: App icon
-        continue-on-error: true
-        run: npx @capacitor/assets generate --android --iconBackgroundColor '#0b0f1c' --splashBackgroundColor '#0b0f1c'
+      - name: App icon (adaptive foreground + background, and classic icon)
+        run: |
+          npx @capacitor/assets generate --android --iconBackgroundColor '#14171c' --splashBackgroundColor '#0d0f12'
+          ls android/app/src/main/res/mipmap-anydpi-v26/ || true
+          ls android/app/src/main/res/mipmap-xxxhdpi/
       - name: Landscape, keep screen on, fullscreen
         run: |
           M=android/app/src/main/AndroidManifest.xml
