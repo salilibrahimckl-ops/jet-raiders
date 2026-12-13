@@ -21,6 +21,8 @@ const THEMES = {
   jungle: { sky: ['#0e3b3f', '#2f8a70', '#9fdcab', '#eef7c9'], sun: ['#fffbe0', 0.7, 0.3, 46], layers: [['hills', '#3d7f5c', 0.15], ['canopy', '#2a6346', 0.3], ['canopy', '#1b4733', 0.5]], plat: '#6d6a58', plat2: '#55523f', top: '#5fb33a', deco: 'jungle', weather: 'flies' },
   neon:   { sky: ['#07031a', '#1d0b45', '#46166a', '#8a2a7a'], stars: 1, sun: ['#ff5fa8', 0.75, 0.32, 60, 1], layers: [['city', '#1c1240', 0.15], ['city', '#140a2e', 0.32], ['city2', '#0c061e', 0.5]], plat: '#262640', plat2: '#1a1a2e', top: '#39f3ff', top2: '#ff3fa4', deco: 'neon', weather: 'rain' },
   moon:   { sky: ['#000000', '#05050f', '#0d0d22', '#161630'], stars: 1, earth: 1, layers: [['craters', '#2e2e3a', 0.15], ['craters', '#44444f', 0.32]], plat: '#8a8a94', plat2: '#6b6b75', top: '#d2d2da', deco: 'moon' },
+  outpost:{ sky: ['#1d1a3a', '#5a3a6a', '#d0704a', '#f5b860'], sun: ['#ffe0a0', 0.18, 0.42, 44], layers: [['mesa', '#5a3a4a', 0.15], ['bunkers', '#3a2a30', 0.3]], plat: '#a08a68', plat2: '#7a684e', top: '#c8b48a', deco: 'canyon', weather: 'dust' },
+  crypt:  { sky: ['#07050a', '#0e0a0c', '#16110f', '#1c1612'], layers: [['cave', '#120e0c', 0.2]], plat: '#5a5048', plat2: '#40382f', top: '#7a6e5e', deco: 'crypt', weather: 'dust' },
   beach:  { sky: ['#1f78d1', '#4aa8ef', '#9fdcff', '#fff4cf'], sun: ['#fffbe6', 0.25, 0.2, 52], clouds: 1, layers: [['sea', '#1a9bc4', 0.08], ['islands', '#2b7a58', 0.18], ['palms', '#1e4f3a', 0.45]], plat: '#d8b878', plat2: '#b8955a', top: '#f5e0a6', deco: 'beach' },
 };
 
@@ -42,7 +44,7 @@ function buildTheme(map) {
   // decorations
   th.deco = []; th.props = [];
   const PROPS = { canyon: ['crate', 'barrel', 'rock', 'sandbag', 'cactus', 'tire'], frost: ['crate', 'barrel', 'icerock', 'pine', 'sandbag'], jungle: ['crate', 'bush', 'ruin', 'sandbag', 'barrel', 'fern'],
-    neon: ['mcrate', 'barrel', 'lamp', 'vending', 'antenna'], moon: ['mcrate', 'tank', 'dish', 'rock', 'antenna'], beach: ['crate', 'barrel', 'palm', 'ring', 'sandbag', 'umbrella'] }[map.theme];
+    neon: ['mcrate', 'barrel', 'lamp', 'vending', 'antenna'], outpost: ['crate', 'sandbag', 'barrel', 'mcrate', 'antenna', 'tire', 'sandbag'], crypt: ['torch', 'bones', 'urn', 'torch', 'rock', 'urn'], moon: ['mcrate', 'tank', 'dish', 'rock', 'antenna'], beach: ['crate', 'barrel', 'palm', 'ring', 'sandbag', 'umbrella'] }[map.theme];
   for (const s of map.solids) {
     if (s[0] < 0 || s[0] >= map.W || s[1] < 0) continue;
     const n = Math.floor(s[2] / 90);
@@ -66,6 +68,14 @@ function buildTheme(map) {
 function makeTexture(g, theme, T, rand) {
   const S = 128; g.fillStyle = T.plat; g.fillRect(0, 0, S, S);
   const speck = (n, a) => { for (let i = 0; i < n; i++) { g.fillStyle = rand() < 0.5 ? T.plat2 : 'rgba(255,255,255,' + a + ')'; const s = 1.5 + rand() * 4; g.fillRect(rand() * S, rand() * S, s, s * (0.5 + rand())); } };
+  if (theme === 'outpost') { // concrete panels
+    for (let y = 0; y < S; y += 32) for (let x = 0; x < S; x += 64) { g.fillStyle = shade(T.plat, 0.9 + rand() * 0.15); g.fillRect(x + 1, y + 1, 62, 30); g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(x + 1, y + 1, 62, 1.5); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + 1, y + 30, 62, 1.5); }
+    speck(80, 0.06); g.fillStyle = 'rgba(60,40,20,0.18)'; for (let i = 0; i < 6; i++) g.fillRect(rand() * S, rand() * S, 2, 10 + rand() * 20); return;
+  }
+  if (theme === 'crypt') { // rough carved stone
+    for (let y = 0; y < S; y += 24) for (let x = ((y / 24) % 2) * 20 - 20; x < S; x += 40) { g.fillStyle = shade(T.plat, 0.8 + rand() * 0.3); rr(g, x + 1.5, y + 1.5, 37, 21, 5); g.fill(); g.fillStyle = 'rgba(255,240,220,0.07)'; g.fillRect(x + 3, y + 2, 32, 2); }
+    speck(60, 0.05); return;
+  }
   if (theme === 'jungle' || theme === 'canyon') {
     // stone blocks with bevel
     const bh = theme === 'jungle' ? 32 : 26;
@@ -139,6 +149,13 @@ function drawLayer(g, kind, col, LW, LH, rand) {
   } else if (kind === 'sea') {
     g.fillRect(0, LH - 220, LW, 220); g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
     for (let i = 0; i < 60; i++) { const x = rand() * LW, y = LH - 210 + rand() * 200; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - 4, x + 20, y); g.stroke(); }
+  } else if (kind === 'bunkers') {
+    g.fillRect(0, LH - 70, LW, 70);
+    for (let x = 0; x < LW; x += 150 + rand() * 200) { const w = 60 + rand() * 120, h = 40 + rand() * 90; g.fillRect(x, LH - 70 - h, w, h); if (rand() < 0.5) { g.fillRect(x + w * 0.4, LH - 70 - h - 60, 4, 60); g.fillRect(x + w * 0.4 - 10, LH - 70 - h - 60, 24, 3); } if (rand() < 0.4) { g.beginPath(); g.moveTo(x - 10, LH - 70 - h); g.lineTo(x + w / 2, LH - 70 - h - 25); g.lineTo(x + w + 10, LH - 70 - h); g.fill(); } }
+  } else if (kind === 'cave') {
+    g.fillRect(0, 0, LW, LH);
+    g.fillStyle = 'rgba(255,220,180,0.03)'; for (let i = 0; i < 60; i++) { g.beginPath(); g.ellipse(rand() * LW, rand() * LH, 30 + rand() * 80, 12 + rand() * 30, rand(), 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,0.35)'; for (let x = 0; x < LW; x += 40 + rand() * 60) { const h = 30 + rand() * 120; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 14, h); g.lineTo(x + 28, 0); g.fill(); }
   } else if (kind === 'islands') {
     for (let i = 0; i < 4; i++) { const x = rand() * LW, w = 150 + rand() * 200; g.beginPath(); g.ellipse(x, LH - 200, w, 50 + rand() * 40, 0, Math.PI, 0); g.fill(); }
   }
@@ -388,7 +405,9 @@ function drawSoldier(g, p, t) {
   const fl = R.flashes.get(p.id), rec = fl ? Math.max(0, 1 - (t - fl) / 0.1) : 0;
   const ca = Math.cos(p.ang), sa = Math.sin(p.ang), kick = -rec * 3;
   const gp = (x, y) => { const yy = f < 0 ? -y : y; return [pv[0] + (x + kick) * ca - yy * sa, pv[1] + (x + kick) * sa + yy * ca]; };
-  const grip = gp(W.len < 16 ? 7 : 6, 3), fore = gp(W.len < 16 ? 7 : Math.min(W.len * 0.62, 22), W.len < 16 ? 2 : 1.5);
+  const isF = (p.inv ? p.inv[p.slot] : '') === 'fists', punch = isF ? Math.max(0, 1 - (t - (R.flashes.get(p.id) || -9)) / 0.18) : 0;
+  const grip = isF ? gp(6 + punch * 9, 0) : W.dual ? gp(7, 3) : gp(W.len < 16 ? 7 : 6, 3);
+  const fore = isF ? gp(3, 6) : W.dual ? gp(8.5, 7.5) : gp(W.len < 16 ? 7 : Math.min(W.len * 0.62, 22), W.len < 16 ? 2 : 1.5);
   const back = [-f * 1.8, sh[1]], front = [f * 2.2, sh[1] + 0.5];
   const elbow = (s, h) => ik(s[0], s[1], h[0], h[1], 7, 7.4, (a, b) => a[1] > b[1]);
   // back arm to fore-grip
@@ -419,9 +438,11 @@ function drawSoldier(g, p, t) {
   drawFaceGear(g, c[1], f, hx, hy, skin);
   drawHeadgear(g, c[0], f, hx, hy, gear, p.color || suit, camo);
   // gun
+  const gkey = p.inv ? p.inv[p.slot] : 'pistol', fists = gkey === 'fists';
   g.save(); g.translate(pv[0], pv[1]); g.rotate(p.ang); if (f < 0) g.scale(1, -1); g.translate(kick, 0);
-  drawGun(g, p.inv ? p.inv[p.slot] : 'pistol');
-  if (rec > 0.55) {
+  if (W.dual) { g.save(); g.translate(1.5, 4.5); drawGun(g, W.dual); g.restore(); drawGun(g, W.dual); }
+  else if (!fists) drawGun(g, gkey);
+  if (rec > 0.55 && !isF) {
     const L = W.len + 10;
     g.globalCompositeOperation = 'lighter';
     g.drawImage(glowSprite('#ffc860'), L - 14, -14, 28, 28);
@@ -433,7 +454,20 @@ function drawSoldier(g, p, t) {
   // front arm to grip (over gun)
   const e1 = elbow(front, grip); seg(g, front[0], front[1], e1[0], e1[1], 4.8, camo); seg(g, e1[0], e1[1], grip[0], grip[1], 4.2, camo);
   g.fillStyle = shade(gear, 0.6); g.beginPath(); g.ellipse(front[0], front[1] + 0.5, 3.2, 2.8, 0, 0, 7); g.fill(); g.strokeStyle = OUT; g.lineWidth = 0.7; g.stroke(); // shoulder pad
-  g.fillStyle = '#26221e'; circ(g, grip[0], grip[1], 2.1); g.fill(); g.stroke();
+  g.fillStyle = '#26221e'; circ(g, grip[0], grip[1], isF ? 2.8 : 2.1); g.fill(); g.stroke();
+  if (isF) { g.fillStyle = '#26221e'; circ(g, fore[0], fore[1], 2.6); g.fill(); g.stroke(); }
+  // riot shield on the facing side
+  if (p.shield > 0) {
+    const sx = f * 8.5, sy = ty - 1, hpk = clamp(p.shield / 300, 0, 1);
+    g.save(); g.translate(sx, sy);
+    const sg = g.createLinearGradient(-4, 0, 4, 0); sg.addColorStop(0, 'rgba(150,180,210,0.55)'); sg.addColorStop(1, 'rgba(70,90,120,0.75)');
+    g.fillStyle = sg; g.strokeStyle = OUT; g.lineWidth = 1.2; rr(g, -3.5, 0, 7, 30, 3); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(20,25,35,0.6)'; g.fillRect(-3.5, 6, 7, 2.5);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-2.6 * f, 2, 1.2, 24);
+    if (hpk < 0.5) { g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(-3, 12); g.lineTo(0, 16); g.lineTo(-1.5, 21); g.moveTo(0, 16); g.lineTo(3, 18); g.stroke(); }
+    if (hpk < 0.25) { g.beginPath(); g.moveTo(3, 4); g.lineTo(0, 9); g.lineTo(2, 13); g.stroke(); }
+    g.restore();
+  }
   g.restore();
   // front leg (over torso)
   const k1 = knee(hips[1], feet[1]);
@@ -541,6 +575,11 @@ function drawProp(g, o) {
     case 'rock': case 'icerock': { const ice = o.t === 'icerock', w = 14 + k * 14; g.fillStyle = ice ? lg(x, y - w, x, y, '#e6f4ff', '#8fb0c8') : lg(x, y - w, x, y, '#a0866a', '#5e4a38'); g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x - w / 2.6, y - w * 0.5); g.lineTo(x - w / 8, y - w * 0.7); g.lineTo(x + w / 3, y - w * 0.55); g.lineTo(x + w / 2, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(x - w / 2.6, y - w * 0.5); g.lineTo(x - w / 8, y - w * 0.7); g.lineTo(x - w / 10, y - w * 0.4); g.fill(); break; }
     case 'sandbag': { const n = 3 + ((k * 2) | 0); for (let r = 0; r < 2; r++) for (let i = 0; i < n - r; i++) { const bx = x - n * 5 + i * 10 + r * 5, by = y - 5 - r * 8; g.fillStyle = lg(bx, by - 4, bx, by + 4, '#c8b48a', '#8a7650'); g.beginPath(); g.ellipse(bx, by, 6, 4.4, 0, 0, 7); g.fill(); g.stroke(); } break; }
     case 'cactus': g.fillStyle = lg(x - 4, 0, x + 4, 0, '#5a9a4a', '#2e5a26'); rr(g, x - 4, y - 30, 8, 30, 4); g.fill(); g.stroke(); rr(g, x - 13, y - 22, 6, 12, 3); g.fill(); g.stroke(); g.fillRect(x - 10, y - 13, 7, 4); break;
+    case 'torch': g.fillStyle = '#4a3a2a'; g.fillRect(x - 1.5, y - 34, 3, 16); g.fillStyle = '#2a2a2a'; g.fillRect(x - 4, y - 36, 8, 4);
+      { const fl = 0.8 + Math.sin(R.t * 13 + k * 20) * 0.12 + Math.random() * 0.08; g.fillStyle = '#ffb02e'; g.beginPath(); g.ellipse(x, y - 42, 4 * fl, 7 * fl, 0, 0, 7); g.fill(); g.fillStyle = '#fff3b0'; g.beginPath(); g.ellipse(x, y - 40, 2, 3.5, 0, 0, 7); g.fill();
+        if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 * fl; g.drawImage(glowSprite('#ff9a30'), x - 70, y - 110, 140, 140); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; } } break;
+    case 'bones': g.fillStyle = '#d8cfb8'; g.beginPath(); g.ellipse(x, y - 5, 6, 5, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#222'; g.fillRect(x - 3, y - 7, 2, 2); g.fillRect(x + 1, y - 7, 2, 2); g.strokeStyle = '#d8cfb8'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + 6, y - 1); g.lineTo(x + 18, y - 3); g.stroke(); break;
+    case 'urn': g.fillStyle = lg(x - 7, 0, x + 7, 0, '#9a6a3a', '#4a2e18'); g.beginPath(); g.moveTo(x - 4, y - 22); g.lineTo(x + 4, y - 22); g.quadraticCurveTo(x + 10, y - 12, x + 5, y); g.lineTo(x - 5, y); g.quadraticCurveTo(x - 10, y - 12, x - 4, y - 22); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,220,150,0.25)'; g.fillRect(x - 6, y - 14, 12, 2); break;
     case 'tire': g.fillStyle = '#1e1e1e'; g.beginPath(); g.ellipse(x, y - 4, 10, 4, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#444'; g.beginPath(); g.ellipse(x, y - 4.5, 4, 1.6, 0, 0, 7); g.fill(); break;
     case 'pine': g.fillStyle = '#5a3a22'; g.fillRect(x - 2, y - 8, 4, 8); for (let i = 0; i < 3; i++) { g.fillStyle = shade('#2e5a3a', 1 + i * 0.1); g.beginPath(); g.moveTo(x, y - 44 + i * 10); g.lineTo(x + 13 - i * 2, y - 14 - i * 2 + i * 0); g.lineTo(x - 13 + i * 2, y - 14 - i * 2); g.closePath(); g.fill(); g.stroke(); } g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - 44); g.lineTo(x + 4, y - 37); g.lineTo(x - 4, y - 37); g.fill(); break;
     case 'bush': case 'fern': for (let i = 0; i < 5; i++) { g.fillStyle = shade('#3f7a2e', 0.8 + i * 0.08); g.beginPath(); g.ellipse(x - 12 + i * 6, y - 7 - Math.sin(i * 1.7) * 3, 8, 7, 0, 0, 7); g.fill(); } if (o.t === 'fern') { g.strokeStyle = '#2e6a22'; g.lineWidth = 2; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + i * 6, y - 20, x + i * 12, y - 16); g.stroke(); } } break;
@@ -563,6 +602,7 @@ function drawWeather(g, map) {
     let x, y;
     if (w === 'snow') { x = ((p[0] + Math.sin(R.t + p[2] * 10) * 30 + R.t * 20) % vw + vw) % vw + x0; y = ((p[1] + R.t * (40 + p[2] * 40)) % vh + vh) % vh + y0; g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(x, y, 2 + p[2] * 2, 2 + p[2] * 2); }
     else if (w === 'rain') { x = ((p[0] - R.t * 120) % vw + vw) % vw + x0; y = ((p[1] + R.t * 700 * (0.7 + p[2] * 0.5)) % vh + vh) % vh + y0; g.strokeStyle = 'rgba(150,180,255,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 4, y + 14); g.stroke(); }
+    else if (w === 'dust') { x = ((p[0] + R.t * 18 + Math.sin(R.t * 0.5 + p[2] * 9) * 20) % vw + vw) % vw + x0; y = ((p[1] + Math.sin(R.t * 0.3 + p[2] * 20) * 15) % vh + vh) % vh + y0; g.fillStyle = 'rgba(255,230,190,' + (0.15 + p[2] * 0.25).toFixed(2) + ')'; g.fillRect(x, y, 1.6, 1.6); }
     else if (w === 'flies') { x = ((p[0] + Math.sin(R.t * 0.7 + p[2] * 20) * 40) % vw + vw) % vw + x0; y = ((p[1] + Math.cos(R.t * 0.5 + p[2] * 9) * 30) % vh + vh) % vh + y0; g.fillStyle = 'rgba(230,255,140,' + (0.3 + 0.7 * Math.abs(Math.sin(R.t * 2 + p[2] * 30))) + ')'; g.fillRect(x, y, 2.5, 2.5); }
   }
 }
@@ -570,8 +610,10 @@ function drawWeather(g, map) {
 function drawPickup(g, k) {
   if (!k.active) { if (k.fixed !== false) { g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(k.x - 16, k.y + 14, 32, 3); } return; }
   const bob = Math.sin(R.t * 3 + k.id) * 3;
-  if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 + 0.25 * Math.sin(R.t * 4 + k.id); g.drawImage(glowSprite(k.kind === 'hp' ? '#ff6060' : '#ffe680'), k.x - 28, k.y + bob - 28, 56, 56); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 + 0.25 * Math.sin(R.t * 4 + k.id); g.drawImage(glowSprite(k.kind === 'hp' ? '#ff6060' : k.kind === 'sh' ? '#80c0ff' : '#ffe680'), k.x - 28, k.y + bob - 28, 56, 56); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(k.x, k.y + 22, 14 - bob, 3, 0, 0, 7); g.fill();
+  if (k.kind === 'sh') { g.save(); g.translate(k.x, k.y + bob); const sg = g.createLinearGradient(-8, 0, 8, 0); sg.addColorStop(0, 'rgba(160,190,220,0.8)'); sg.addColorStop(1, 'rgba(70,90,120,0.9)'); g.fillStyle = sg; g.strokeStyle = OUT; g.lineWidth = 1.2; rr(g, -8, -14, 16, 28, 4); g.fill(); g.stroke(); g.fillStyle = 'rgba(20,25,35,0.6)'; g.fillRect(-8, -8, 16, 3); g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(-5, -11, 2, 22); g.restore();
+    if (R.opt.names !== false) { g.font = 'bold 9px system-ui'; g.textAlign = 'center'; g.fillStyle = '#cfe6ff'; g.fillText('Riot Shield', k.x, k.y - 20 + bob); } return; }
   if (k.kind === 'hp') { g.fillStyle = '#fff'; rr(g, k.x - 11, k.y - 9 + bob, 22, 18, 3); g.fill(); g.fillStyle = '#e33'; g.fillRect(k.x - 2.5, k.y - 6 + bob, 5, 12); g.fillRect(k.x - 6, k.y - 2.5 + bob, 12, 5); }
   else { g.save(); g.translate(k.x - (WEAPONS[k.w].len + 10) / 2, k.y + bob); drawGun(g, k.w); g.restore();
     if (R.opt.names !== false) { g.font = 'bold 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillText(WEAPONS[k.w].name, k.x + 0.8, k.y - 15 + bob); g.fillStyle = '#ffe9a8'; g.fillText(WEAPONS[k.w].name, k.x, k.y - 16 + bob); } }
@@ -626,6 +668,11 @@ function drawWorld(V, dt) {
   const s = R.scale;
   g.setTransform(R.dpr * s, 0, 0, R.dpr * s, R.dpr * (R.W / 2 - R.cam.x * s + sx), R.dpr * (R.H / 2 - R.cam.y * s + sy));
   const T = R.theme.T, vx0 = R.cam.x - R.W / s / 2 - 50, vx1 = R.cam.x + R.W / s / 2 + 50;
+  // interior backdrops (rooms, tunnels)
+  if (map.bg && map.bg.length) {
+    for (const r of map.bg) { if (r[0] > vx1 || r[0] + r[2] < vx0) continue; g.fillStyle = R.theme.pattern; g.fillRect(r[0], r[1], r[2], r[3]); g.fillStyle = map.indoor ? 'rgba(6,4,3,0.72)' : 'rgba(10,8,12,0.55)'; g.fillRect(r[0], r[1], r[2], r[3]); }
+    if (!map.indoor) for (const r of map.bg) { if (r[0] > vx1 || r[0] + r[2] < vx0) continue; g.fillStyle = 'rgba(255,210,140,0.12)'; for (let wx = r[0] + 30; wx < r[0] + r[2] - 40; wx += 90) for (let wy = r[1] + 50; wy < r[1] + r[3] - 60; wy += 110) g.fillRect(wx, wy, 26, 18); }
+  }
   // platforms
   for (const r of map.solids) {
     if (r[0] > vx1 || r[0] + r[2] < vx0 || r[1] < -100) continue;
@@ -709,7 +756,8 @@ function hudLayout() {
     reload: { x: bx(br * 3.3 * sk), y: H * 0.88 - br * 2.4, r: br * 0.85 },
     fire: { x: bx(br * 0.2), y: rs.y - sr - br * 1.3, r: br * 1.15 },
     pick: { x: W * 0.5 + side * W * 0.12, y: H * 0.86, r: br * 1.05 },
-    w0: { x: W - 12 - 240, y: 8, w: 116, h: 42 }, w1: { x: W - 12 - 116, y: 8, w: 116, h: 42 },
+    w0: { x: W - 12 - 240, y: 8, w: 116, h: 42 }, w1: { x: W - 12 - 116, y: 8, w: 116, h: 42 }, fist: { x: W - 12 - 240 - 48, y: 8, w: 42, h: 42 },
+    zoom: { x: rs.x - side * (br * 3.0 * sk), y: rs.y - sr - br * 0.6, r: br * 0.85 },
     menu: { x: 12, y: 10, w: 40, h: 34 }, board: { x: 58, y: 10, w: 40, h: 34 },
   };
 }
@@ -741,6 +789,9 @@ function drawHUD(H) {
   g.fillStyle = 'rgba(0,0,0,0.45)'; rr(g, bx + 38, 33, bw, 7, 3); g.fill();
   const fg = g.createLinearGradient(bx + 38, 0, bx + 38 + bw, 0); fg.addColorStop(0, '#2a7bff'); fg.addColorStop(1, '#7fd0ff'); g.fillStyle = H.fuel < 20 ? '#ff8a3a' : fg; rr(g, bx + 38, 33, Math.max(0.01, bw * H.fuel / 100), 7, 3); g.fill();
   g.fillStyle = 'rgba(160,210,255,0.9)'; g.font = 'bold 9px system-ui'; g.textAlign = 'left'; g.fillText('JET', bx + 41 + bw, 40);
+  if (H.shield > 0) { glass(bx, 50, bw + 52, 16, 6); g.fillStyle = 'rgba(0,0,0,0.45)'; rr(g, bx + 38, 54, bw, 8, 3); g.fill(); g.fillStyle = '#8fc4ff'; rr(g, bx + 38, 54, bw * Math.min(1, H.shield / 300), 8, 3); g.fill(); g.fillStyle = '#cfe6ff'; g.font = 'bold 9px system-ui'; g.textAlign = 'center'; g.fillText('🛡', bx + 20, 62); }
+  // fists card + zoom
+  { const b = L.fist, act = H.slot === 2; glass(b.x, b.y, b.w, b.h, 10); if (act) { g.strokeStyle = '#ffc24a'; g.lineWidth = 2; rr(g, b.x, b.y, b.w, b.h, 10); g.stroke(); } g.font = '18px system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText('✊', b.x + b.w / 2, b.y + 27); }
   // menu & board buttons
   for (const [b, t] of [[L.menu, '❚❚'], [L.board, '☰']]) { glass(b.x, b.y, b.w, b.h, 10); g.fillStyle = '#fff'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText(t, b.x + b.w / 2, b.y + 23); }
   // ---- weapon cards ----
@@ -748,7 +799,7 @@ function drawHUD(H) {
     const b = i ? L.w1 : L.w0, k = H.inv[i], Wp = WEAPONS[k], act = H.slot === i;
     glass(b.x, b.y, b.w, b.h, 10);
     if (act) { const ag = g.createLinearGradient(b.x, 0, b.x + b.w, 0); ag.addColorStop(0, 'rgba(255,181,46,0.35)'); ag.addColorStop(1, 'rgba(255,106,61,0.12)'); g.fillStyle = ag; rr(g, b.x, b.y, b.w, b.h, 10); g.fill(); g.strokeStyle = '#ffc24a'; g.lineWidth = 2; g.stroke(); }
-    g.save(); g.translate(b.x + 14, b.y + 15); const sc = Math.min(1.1, 52 / (Wp.len + 20)); g.scale(sc, sc); drawGun(g, k); g.restore();
+    g.save(); g.translate(b.x + 14, b.y + 15); const sc = Math.min(1.1, 52 / (Wp.len + 20)); g.scale(sc, sc); if (Wp.dual) { g.save(); g.translate(3, 7); drawGun(g, Wp.dual); g.restore(); drawGun(g, Wp.dual); } else drawGun(g, k); g.restore();
     g.textAlign = 'right';
     if (act && H.reloading) { g.fillStyle = '#ffc24a'; g.font = 'bold 12px system-ui'; g.fillText('RELOADING', b.x + b.w - 8, b.y + 18); }
     else { g.fillStyle = H.ammo[i] <= Math.ceil(Wp.mag * 0.2) ? '#ff6a5a' : '#fff'; g.font = 'bold 16px system-ui'; g.fillText(H.ammo[i], b.x + b.w - 30, b.y + 19); g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = 'bold 10px system-ui'; g.fillText('/' + Wp.mag, b.x + b.w - 8, b.y + 19); }
@@ -791,6 +842,7 @@ function drawHUD(H) {
     }
     if (R.opt.fireMode === 'button') btn(g, L.fire, 'FIRE', H.firing);
     btn(g, L.nade, '💣', false, String(H.nades));
+    if (H.maxZoom > 1) btn(g, L.zoom, '🔍', H.zoomLv > 1, H.zoomLv + 'x');
     btn(g, L.reload, '↻', false);
     if (H.canPick) btn(g, L.pick, 'TAKE', true, WEAPONS[H.canPick].name);
   } else if (!H.touch && !H.dead) {

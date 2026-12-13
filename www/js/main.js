@@ -295,7 +295,7 @@ function joinRoom() {
 }
 
 function newBody(id) {
-  return { id, x: 0, y: -999, vx: 0, vy: 0, ang: 0, face: 1, onGround: false, jet: false, fuel: 100, hp: 100, dead: true, inv: ['pistol', 'smg'], slot: 0, ammo: [12, 36], cool: 0, reloadT: 0, nades: 3, nadeCool: 0, shotN: 0, spawnN: -1, walk: 0, prot: 0 };
+  return { id, x: 0, y: -999, vx: 0, vy: 0, ang: 0, face: 1, onGround: false, jet: false, fuel: 100, hp: 100, dead: true, inv: ['pistol', 'mp', 'fists'], slot: 0, ammo: [12, 32, 1], cool: 0, reloadT: 0, nades: 3, nadeCool: 0, shotN: 0, spawnN: -1, walk: 0, prot: 0, shield: 0 };
 }
 
 function clientOnMsg(m) {
@@ -325,10 +325,10 @@ function clientOnMsg(m) {
   // my state
   const me = S.me, pe = m.pm.get(S.myId);
   if (pe) {
-    me.hp = pe[7]; me.prot = pe[12]; me.nades = pe[14];
+    me.hp = pe[7]; me.prot = pe[12]; me.nades = pe[14]; me.shield = pe[16] || 0;
     if (pe[13] !== me.spawnN) {
       me.spawnN = pe[13]; me.x = pe[1]; me.y = pe[2]; me.vx = 0; me.vy = 0; me.dead = !!pe[8];
-      me.inv = [WEAPON_KEYS[pe[10]], WEAPON_KEYS[pe[11]]]; me.slot = pe[9]; me.ammo = [WEAPONS[me.inv[0]].mag, WEAPONS[me.inv[1]].mag]; me.fuel = 100; me.reloadT = 0; me.cool = 0.3;
+      me.inv = [WEAPON_KEYS[pe[10]], WEAPON_KEYS[pe[11]], 'fists']; me.slot = pe[9]; me.ammo = [WEAPONS[me.inv[0]].mag, WEAPONS[me.inv[1]].mag, 1]; me.fuel = 100; me.reloadT = 0; me.cool = 0.3;
     } else {
       if (pe[8] && !me.dead) { me.dead = true; S.deathAt = t; }
       for (let i = 0; i < 2; i++) { const k = WEAPON_KEYS[pe[10 + i]]; if (k !== me.inv[i]) { me.inv[i] = k; me.ammo[i] = WEAPONS[k].mag; me.slot = pe[9]; me.reloadT = 0; } }
@@ -348,7 +348,7 @@ function interpView(rt) {
   for (const e of b.p) {
     if (e[0] === S.myId) continue;
     const o = a.pm.get(e[0]) || e, inf = S.info.get(e[0]) || { name: '?', costume: 0, color: '#888', team: '' };
-    const p = { id: e[0], x: lerp(o[1], e[1], k), y: lerp(o[2], e[2], k), vx: e[3], vy: e[4], ang: lerpAng(o[5], e[5], k), jet: !!e[6], hp: e[7], dead: !!e[8], slot: e[9], inv: [WEAPON_KEYS[e[10]], WEAPON_KEYS[e[11]]], prot: !!e[12], cr: !!e[15],
+    const p = { id: e[0], x: lerp(o[1], e[1], k), y: lerp(o[2], e[2], k), vx: e[3], vy: e[4], ang: lerpAng(o[5], e[5], k), jet: !!e[6], hp: e[7], dead: !!e[8], slot: e[9], inv: [WEAPON_KEYS[e[10]], WEAPON_KEYS[e[11]], 'fists'], prot: !!e[12], cr: !!e[15], shield: e[16] || 0,
       name: inf.name, costume: inf.costume, color: inf.color, team: inf.team, onGround: Math.abs(e[4]) < 1 };
     const prev = S.walkMap || (S.walkMap = new Map()); p.walk = (prev.get(p.id) || 0) + Math.abs(p.vx) / 28 / 60; prev.set(p.id, p.walk);
     players.push(p);
@@ -383,6 +383,9 @@ function clientTick(dt, inp) {
   }
 }
 function fireBuzz(w) { if (!SET.fireVib || !navigator.vibrate || !IN.touch) return; const W = WEAPONS[w]; if (!W) return; const now2 = performance.now(); if (now2 - (S.lastBuzz || 0) < 70) return; S.lastBuzz = now2; try { navigator.vibrate(W.dmg > 40 || W.rocket || W.gl ? 28 : W.pellets > 1 ? 18 : 8); } catch (e) {} }
+function zoomLevels(w) { const m = (WEAPONS[w] || {}).scope || 1; if (m <= 3) return Array.from({ length: m }, (_, i) => i + 1); if (m === 4) return [1, 2, 4]; return [1, 2, Math.round(m * 0.6), m]; }
+function curZoom() { const me = mySelf(); if (!me || me.dead) return 1; const lv = zoomLevels(me.inv[me.slot]); if (lv.indexOf(S.zoomLv) < 0) S.zoomLv = 1; return S.zoomLv || 1; }
+function cycleZoom() { const me = mySelf(); if (!me) return; const lv = zoomLevels(me.inv[me.slot]); const i = lv.indexOf(curZoom()); S.zoomLv = lv[(i + 1) % lv.length]; sfxCount(false); }
 function camKick(w, a) { fireBuzz(w); const W = WEAPONS[w]; if (!W) return; R.kick = Math.min(5, (R.kick || 0) + (W.rocket || W.gl ? 3.5 : W.zoom ? 3 : W.pellets > 1 && !W.flame ? 2.5 : W.flame ? 0.2 : W.dmg > 18 ? 1.2 : 0.6)); R.kickA = a; }
 function myTeam() { const i = S.info.get(S.myId); return i ? i.team : ''; }
 
@@ -407,7 +410,10 @@ function handleEvent(e, isHost) {
       else if (isHost) { sfxShot(e.w); camKick(e.w, e.a); }
       break;
     }
-    case 'ml': fxSparks(R.cam.x, R.cam.y, 0); sfxHit(true); break;
+    case 'ml': sfxHit(true); break;
+    case 'pu': R.flashes.set(e.id, R.t); sfxPunch(); break;
+    case 'sb': fxSparks(e.x, e.y, 6, '#bfe0ff', 240); sfxClang(volAt(e.x, e.y)); break;
+    case 'sx': { const V = S.view, p = V && V.players.find(q => q.id === e.id); if (p) { fxSparks(p.x + PW / 2, p.y + 22, 14, '#cfe6ff', 320); } sfxClang(1); if (e.id === me) toast('Shield broken!', '#8fc4ff'); break; }
     case 'nt': if (e.id !== me) sfxShot('nade', 0.5); else if (isHost) sfxShot('nade'); break;
     case 'x': fxExplosion(e.x, e.y, e.r); sfxBoom(volAt(e.x, e.y)); { const d = Math.hypot(e.x - R.cam.x, e.y - R.cam.y); if (d < 700) R.shake = Math.max(R.shake, 14 * (1 - d / 700)); } break;
     case 'h':
@@ -457,7 +463,9 @@ function touchStart(ev) {
     const x = t.clientX, y = t.clientY;
     if (inRect(x, y, L.menu)) { openPause(); continue; }
     if (inRect(x, y, L.board)) { toggleBoard(); continue; }
-    if (inRect(x, y, L.w0) || inRect(x, y, L.w1)) { const want = inRect(x, y, L.w1) ? 1 : 0; const p = mySelf(); if (p && p.slot !== want) IN.swap = true; continue; }
+    if (inRect(x, y, L.w0) || inRect(x, y, L.w1)) { const want = inRect(x, y, L.w1) ? 1 : 0; const p = mySelf(); if (p && p.slot === 2) { IN.fists = true; if (want === 1) IN.swap2 = true; } else if (p && p.slot !== want) IN.swap = true; continue; }
+    if (inRect(x, y, L.fist)) { IN.fists = true; continue; }
+    if (inCirc(x, y, L.zoom)) { cycleZoom(); continue; }
     if (inCirc(x, y, L.nade)) { IN.nade = true; continue; }
     if (inCirc(x, y, L.reload)) { IN.reload = true; continue; }
     if (S.canPick && inCirc(x, y, L.pick)) { IN.pick = true; continue; }
@@ -510,8 +518,9 @@ function readInput() {
     if (p) { const [sx, sy] = worldToScreen(p.x + PW / 2, p.y + 21); IN.aim = Math.atan2(IN.my - sy, IN.mx - sx); }
     fire = fire || IN.mdown;
   }
-  const inp = { mx, jet, fire, cr: !!IN.crouch, swap: IN.swap, nade: IN.nade, reload: IN.reload, pick: IN.pick, ang: IN.aim };
-  IN.swap = IN.nade = IN.reload = IN.pick = false;
+  if (IN.swap2) { IN.swap2 = false; S.pendSwap = true; } else if (S.pendSwap) { S.pendSwap = false; IN.swap = true; }
+  const inp = { mx, jet, fire, cr: !!IN.crouch, fists: IN.fists, swap: IN.swap, nade: IN.nade, reload: IN.reload, pick: IN.pick, ang: IN.aim };
+  IN.swap = IN.nade = IN.reload = IN.pick = IN.fists = false;
   return inp;
 }
 
@@ -534,7 +543,7 @@ function wireInput() {
   cv.addEventListener('touchmove', touchMove, { passive: false });
   cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
   cv.addEventListener('mousemove', (e) => { IN.mx = e.clientX; IN.my = e.clientY; if (!e.sourceCapabilities || !e.sourceCapabilities.firesTouchEvents) IN.touch = false; });
-  cv.addEventListener('mousedown', (e) => { if (IN.touch) return; sndInit(); const L = hudLayout(); if (inRect(e.clientX, e.clientY, L.menu)) return openPause(); if (inRect(e.clientX, e.clientY, L.board)) return toggleBoard(); if (inRect(e.clientX, e.clientY, L.w0) || inRect(e.clientX, e.clientY, L.w1)) { IN.swap = true; return; } IN.mdown = true; });
+  cv.addEventListener('mousedown', (e) => { if (IN.touch) return; sndInit(); const L = hudLayout(); if (inRect(e.clientX, e.clientY, L.menu)) return openPause(); if (inRect(e.clientX, e.clientY, L.fist)) { IN.fists = true; return; } if (inRect(e.clientX, e.clientY, L.board)) return toggleBoard(); if (inRect(e.clientX, e.clientY, L.w0) || inRect(e.clientX, e.clientY, L.w1)) { IN.swap = true; return; } IN.mdown = true; });
   window.addEventListener('mouseup', () => IN.mdown = false);
   cv.addEventListener('wheel', (e) => { IN.swap = true; e.preventDefault(); }, { passive: false });
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -543,6 +552,7 @@ function wireInput() {
     IN.keys[e.code] = true; sndInit();
     if (!document.body.classList.contains('ingame')) { if (e.code === 'Escape' && $('#pause').classList.contains('on')) { S.paused = false; show('none'); } return; }
     if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') IN.swap = e.code === 'KeyQ' || (mySelf() && mySelf().slot !== (e.code === 'Digit2' ? 1 : 0));
+    if (e.code === 'KeyF' || e.code === 'Digit3') IN.fists = true; if (e.code === 'KeyZ') cycleZoom();
     if (e.code === 'KeyG') IN.nade = true; if (e.code === 'KeyR') IN.reload = true; if (e.code === 'KeyE') IN.pick = true;
     if (e.code === 'Tab') { e.preventDefault(); showBoard(true); }
     if (e.code === 'Escape') openPause();
@@ -644,7 +654,7 @@ function frame(nowMs) {
   if (!ingame || !S.role) { drawMenuBg(dt); acc = 0; return; }
   acc += dt; let first = true; let steps = 0;
   while (acc >= TICK && steps < 6) {
-    const inp = first ? readInput() : Object.assign(readInput(), { swap: false, nade: false, reload: false, pick: false });
+    const inp = first ? readInput() : Object.assign(readInput(), { swap: false, nade: false, reload: false, pick: false, fists: false });
     first = false; steps++; acc -= TICK;
     if (S.role === 'client') { if (S.me) { S.me.px = S.me.x; S.me.py = S.me.y; } clientTick(TICK, applyAim(inp)); }
     else if (S.game) for (const p of S.game.players.values()) { p.px = p.x; p.py = p.y; }
@@ -669,7 +679,7 @@ function buildView() {
     if (S.me && S.me.px != null && Math.abs(S.me.x - S.me.px) < 80 && Math.abs(S.me.y - S.me.py) < 80) { me.x = lerp(S.me.px, S.me.x, S.alpha || 0); me.y = lerp(S.me.py, S.me.y, S.alpha || 0); }
     const players = iv.players.concat(S.me ? [me] : []);
     V = { map: S.cmap, players, me: S.myId, projs: iv.projs, bullets: S.cBullets, teams: MODES[S.cfg.mode].teams,
-      pickups: m ? m.pu.map(e => ({ id: e[0], x: e[1], y: e[2], kind: e[3] < 0 ? 'hp' : 'w', w: WEAPON_KEYS[e[3]], active: !!e[4] })) : [],
+      pickups: m ? m.pu.map(e => ({ id: e[0], x: e[1], y: e[2], kind: e[3] === -1 ? 'hp' : e[3] === -2 ? 'sh' : 'w', w: WEAPON_KEYS[e[3]], active: !!e[4] })) : [],
       flags: m && m.fl ? m.fl : null, tl: m ? m.tl : 0, ts: m ? m.ts : [0, 0] };
   } else {
     const g = S.game;
@@ -682,7 +692,7 @@ function buildView() {
   const self = mySelf(), meV = V.players.find(p => p.id === S.myId);
   if (SET.aimLine && self && meV && !meV.dead && S.phase === 'play') {
     const W = WEAPONS[self.inv[self.slot]];
-    if (W && !W.flame) { const mv = Math.min(1, Math.hypot(self.vx, self.vy) / 220) + (self.bloom || 0); V.aim = { x: meV.x + PW / 2, y: meV.y + (meV.cr ? 29 : 21), a: self.ang, len: Math.min(W.range * 0.8, W.zoom ? 900 : 560), spread: Math.max(W.spread, 0.004) * (self.cr ? 0.5 : 1) * (0.5 + 0.9 * Math.min(2, mv)) }; }
+    if (W && !W.flame && !W.melee) { const mv = Math.min(1, Math.hypot(self.vx, self.vy) / 220) + (self.bloom || 0); V.aim = { x: meV.x + PW / 2, y: meV.y + (meV.cr ? 29 : 21), a: self.ang, len: Math.min(W.range * 0.85, 520 + (curZoom() - 1) * 160), spread: Math.max(W.spread, 0.004) * (self.cr ? 0.5 : 1) * (0.5 + 0.9 * Math.min(2, mv)) }; }
   }
   return V;
 }
@@ -699,7 +709,7 @@ function renderGame(dt) {
     const tx = focus === me ? Math.cos(me.ang) * 90 : 0, ty = focus === me ? Math.sin(me.ang) * 55 : 0;
     S.lookX = lerp(S.lookX || 0, tx, Math.min(1, dt * 3.5)); S.lookY = lerp(S.lookY || 0, ty, Math.min(1, dt * 3.5));
     const ax = S.lookX, ay = S.lookY;
-    const zoom = me && !me.dead && WEAPONS[me.inv[me.slot]]?.zoom ? WEAPONS[me.inv[me.slot]].zoom : 1;
+    const zoom = 1 + (curZoom() - 1) * 0.13;
     camUpdate({ x: focus.x + PW / 2 + ax, y: focus.y + PH / 2 + ay }, dt, V.map, zoom);
   }
   drawWorld(V, dt);
@@ -709,7 +719,7 @@ function renderGame(dt) {
   S.feed.forEach(f => f.t -= dt); S.feed = S.feed.filter(f => f.t > 0);
   if (S.toastT > 0) { S.toastT -= dt; if (S.toastT <= 0) S.toast = ''; }
   let canPick = null;
-  if (me && !me.dead) { for (const k of V.pickups) if (k.active && k.kind === 'w' && Math.hypot(k.x - me.x - PW / 2, k.y - me.y - PH / 2) < 70 && me.inv.indexOf(k.w) < 0) { canPick = k.w; break; } }
+  if (me && !me.dead) { for (const k of V.pickups) if (k.active && k.kind === 'w' && Math.hypot(k.x - me.x - PW / 2, k.y - me.y - PH / 2) < 70 && (me.inv.indexOf(k.w) < 0 || WEAPONS[k.w + '2'])) { canPick = me.inv.indexOf(k.w) >= 0 && WEAPONS[k.w + '2'] ? k.w + '2' : k.w; break; } }
   S.canPick = canPick;
   let msg = '';
   const cfg = S.role === 'client' ? S.cfg : S.game.cfg, M = MODES[cfg.mode];
@@ -730,6 +740,7 @@ function renderGame(dt) {
     hp: me ? me.hp : 0, fuel: src.fuel, inv: src.inv, slot: src.slot, ammo: src.ammo, reloading: src.reloadT > 0, nades: me ? (S.role === 'client' ? S.me.nades : src.nades) : 0,
     timeLeft: V.tl, teams: M.teams, ts: V.ts, myScore: myScore + (cfg.mode === 'ffa' ? ' / ' + cfg.limit : ''), players: V.players, me: S.myId, flags: V.flags, feed: S.feed,
     msg, toast: S.toast, toastCol: S.toastCol, touch: IN.touch, ls: IN.ls, rs: IN.rs, dead: !me || me.dead, canPick,
+    shield: me && !me.dead ? (me.shield || 0) : 0, zoomLv: curZoom(), maxZoom: self && !self.dead ? ((WEAPONS[self.inv[self.slot]] || {}).scope || 1) : 1,
     dmgDirs: (S.dmgDirs = (S.dmgDirs || []).filter(d => (d.t -= dt) > 0)),
     fps: SET.fps ? S.fps : 0, ping: SET.ping && S.role === 'client' ? (S.ping || 0) : null, firing: !!IN.fireHeld,
     streak: (S.streakT > 0 ? (S.streakT -= dt, S.streak) : ''),

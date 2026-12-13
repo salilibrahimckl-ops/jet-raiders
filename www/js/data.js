@@ -22,6 +22,16 @@ const WEAPONS = {
   gl:      { name: 'Grenade Launcher',dmg: 85, rate: 0.8, spread: 0.0, speed: 820,  mag: 6,  reload: 2.6, pellets: 1, range: 1200, tier: 5, len: 22, col: '#4f5a3a', gl: true, radius: 130, wt: 0.85, bloom: 0.4 },
   flamer:  { name: 'Flamethrower',   dmg: 5,  rate: 0.05, spread: 0.12, speed: 560,  mag: 80, reload: 2.4, pellets: 2, range: 300,  tier: 4, len: 26, col: '#a33a2a', flame: true, wt: 0.9, bloom: 0.0 },
 };
+// scope: how far each gun can zoom the view out (x)
+const SCOPE = { pistol: 2, smg: 3, rifle: 3, shotgun: 2, laser: 5, sniper: 7, rocket: 6, ak: 4, magnum: 3, mp: 2, lmg: 4, autosg: 2, dmr: 5, hunter: 7, gl: 5, flamer: 2 };
+for (const k in SCOPE) WEAPONS[k].scope = SCOPE[k];
+// bare hands
+WEAPONS.fists = { name: 'Bare Hands', dmg: 28, rate: 0.42, spread: 0, speed: 1, mag: 1, reload: 0, pellets: 1, range: 40, tier: 0, len: 0, col: '#000', melee: true, wt: 1.1, bloom: 0, scope: 1 };
+// dual-wield versions of light guns (pick up a second identical gun)
+for (const k of ['pistol', 'magnum', 'mp', 'smg']) {
+  const b = WEAPONS[k];
+  WEAPONS[k + '2'] = Object.assign({}, b, { name: 'Dual ' + (k === 'mp' ? 'Mini SMGs' : k === 'smg' ? 'Storm SMGs' : b.name + 's'), rate: b.rate * 0.55, mag: b.mag * 2, spread: b.spread * 1.25, reload: b.reload * 1.35, dual: k, tier: b.tier + 1 });
+}
 const WEAPON_KEYS = Object.keys(WEAPONS);
 // common guns appear often, power weapons are rare
 const PICKUP_POOL = ['smg', 'smg', 'rifle', 'rifle', 'rifle', 'shotgun', 'shotgun', 'ak', 'ak', 'ak', 'magnum', 'magnum', 'autosg', 'dmr', 'dmr', 'sniper', 'laser', 'flamer', 'lmg', 'rocket', 'gl', 'hunter'];
@@ -64,13 +74,17 @@ function mkMap(o) {
   solids.push([0, o.floor, W, H - o.floor + 60]);          // floor
   solids.push([-60, -400, 60, H + 500], [W, -400, 60, H + 500]); // walls
   solids.push([-60, -460, W + 120, 60]);                    // ceiling (high)
-  for (const r of o.left) { solids.push(r.slice()); solids.push([W - r[0] - r[2], r[1], r[2], r[3]]); }
-  for (const r of o.center) solids.push(r.slice());
+  const thick = (r) => (r[3] <= 28 && !o.keepThin) ? [r[0], r[1], r[2], 46] : r.slice();
+  for (const r0 of o.left) { const r = thick(r0); solids.push(r); solids.push([W - r[0] - r[2], r[1], r[2], r[3]]); }
+  for (const r of o.center) solids.push(thick(r));
+  const bg = [];
+  for (const r of (o.bgLeft || [])) { bg.push(r.slice()); bg.push([W - r[0] - r[2], r[1], r[2], r[3]]); }
+  for (const r of (o.bgCenter || [])) bg.push(r.slice());
   const mir = (pts) => { const out = []; for (const p of pts) { out.push(p.slice()); if (Math.abs(W - p[0] - p[0]) > 10) out.push([W - p[0], p[1]]); } return out; };
   const spawnsR = o.spawns.map(p => p.slice());
   const spawnsB = o.spawns.map(p => [W - p[0], p[1]]);
   return {
-    id: o.id, name: o.name, theme: o.theme, W, H, floor: o.floor, grav: o.grav || 1,
+    id: o.id, name: o.name, theme: o.theme, W, H, floor: o.floor, grav: o.grav || 1, bg, indoor: !!o.indoor,
     solids, spawnsR, spawnsB, spawns: spawnsR.concat(spawnsB),
     pickups: mir(o.pickups), medkits: mir(o.medkits),
     baseR: o.spawns[0].slice(), baseB: [W - o.spawns[0][0], o.spawns[0][1]],
@@ -108,6 +122,36 @@ const MAPS = [
     center: [[1250,1150,300,170],[1280,900,240,28],[1300,620,200,28],[1250,350,300,28]],
     spawns: [[150,1070],[480,1150],[450,900],[180,750]],
     pickups: [[720,710],[900,470],[1400,570],[1400,1100],[1400,850]], medkits: [[1040,830]] }),
+  // ---- built-up maps (original layouts) ----
+  mkMap({ id: 'outpost', name: 'Sandstorm Outpost', theme: 'outpost', W: 3000, H: 1600, floor: 1440,
+    left: [
+      [0, 1180, 380, 270], [380, 1300, 200, 150],                 // home cliff + step
+      [470, 900, 150, 24], [455, 820, 180, 18], [470, 924, 14, 160], [606, 924, 14, 160], // watchtower
+      [720, 1230, 230, 22], [720, 1252, 22, 108], [928, 1252, 22, 108],          // guard hut (roof + walls, doors under)
+      [1080, 1010, 40, 300],                                    // compound outer wall (door at the bottom)
+      [1120, 1180, 300, 30],                                    // compound 1st floor (left wing)
+      [1060, 990, 380, 34],                                     // compound roof (left)
+      [1140, 1100, 110, 20],                                    // inner shelf
+      [260, 980, 160, 26], [120, 760, 220, 26], [700, 620, 200, 26], [1000, 760, 160, 26],
+    ],
+    center: [[1440, 990, 120, 34], [1400, 880, 200, 110], [1420, 1180, 160, 30]],
+    bgLeft: [[1080, 990, 420, 450], [455, 820, 180, 340]], bgCenter: [[1440, 990, 120, 450]],
+    spawns: [[140, 1130], [470, 1250], [820, 1180], [200, 710]],
+    pickups: [[1180, 1130], [1270, 1380], [550, 770], [1500, 830], [1500, 1380]], medkits: [[1170, 1050]], keepThin: true }),
+  mkMap({ id: 'crypt', name: 'Ancient Crypts', theme: 'crypt', W: 2800, H: 1500, floor: 1400, indoor: true,
+    left: [
+      [0, -40, 1400, 160],                                      // rock ceiling
+      [0, 420, 640, 110], [840, 420, 480, 110],                 // rock band 1 (with shafts)
+      [180, 840, 520, 120], [900, 840, 400, 120],               // rock band 2
+      [280, 120, 90, 110], [1060, 120, 130, 80],                // stalactites
+      [520, 660, 60, 180],                                      // pillar level 2
+      [300, 1230, 240, 34], [760, 1110, 180, 34], [1040, 1250, 140, 150], // chamber
+      [0, 1220, 140, 180],
+    ],
+    center: [[1320, 1260, 160, 140], [1330, 420, 140, 40], [1300, 840, 200, 40]],
+    bgCenter: [[0, 0, 2800, 1500]],
+    spawns: [[150, 360], [80, 790], [80, 1170], [620, 1340]],
+    pickups: [[740, 380], [1200, 380], [620, 790], [1100, 790], [850, 1060], [1400, 1210], [1400, 790]], medkits: [[430, 1180]], keepThin: false }),
 ];
 const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 

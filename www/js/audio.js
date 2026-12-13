@@ -197,6 +197,8 @@ function sfxReload() { if (!ok()) return; const t = SND.ac.currentTime; nz(t, 0.
 function sfxStep() { if (!ok()) return; const t = SND.ac.currentTime; nz(t, 0.07, 0.07 + Math.random() * 0.04, 'lowpass', 500 + Math.random() * 300); }
 function sfxCount(go) { if (!ok()) return; const t = SND.ac.currentTime; if (go) { [62, 66, 69].forEach(n => osc(t, midi(n + 12), 0.5, 'sawtooth', 0.06, SND.sfx, { lp: 3000 })); osc(t, midi(50), 0.6, 'square', 0.05, SND.sfx, { lp: 900 }); } else osc(t, 880, 0.12, 'square', 0.07, SND.sfx, { lp: 3000 }); }
 function sfxWin(won) { if (!ok()) return; const t = SND.ac.currentTime; const seq = won ? [[0, 62], [0.15, 66], [0.3, 69], [0.45, 74], [0.75, 78]] : [[0, 64], [0.25, 62], [0.5, 59], [0.8, 57]]; seq.forEach(([d, n]) => osc(t + d, midi(n), 0.45, 'triangle', 0.09, SND.sfx, { a: 0.02, vib: 3 })); }
+function sfxPunch() { if (!ok()) return; const t = SND.ac.currentTime; nz(t, 0.08, 0.35, 'lowpass', 700); osc(t, 120, 0.08, 'sine', 0.25, SND.sfx, { slide: 60 }); }
+function sfxClang(vol) { if (!ok()) return; vol = vol == null ? 1 : vol; if (vol < 0.03) return; const t = SND.ac.currentTime; osc(t, 1250, 0.25, 'triangle', 0.08 * vol, SND.sfx, { slide: 1150 }); osc(t, 1870, 0.18, 'sine', 0.05 * vol); nz(t, 0.05, 0.12 * vol, 'highpass', 3500); }
 function sfxHeart() { if (!ok()) return; const t = SND.ac.currentTime; osc(t, 62, 0.12, 'sine', 0.35, SND.sfx, { slide: 40 }); osc(t + 0.18, 55, 0.12, 'sine', 0.28, SND.sfx, { slide: 38 }); }
 function sfxJet(level) {
   if (!SND.jetG || !SND.ac) return; const v = ok() ? (level === true ? 1 : level || 0) : 0, t = SND.ac.currentTime;
