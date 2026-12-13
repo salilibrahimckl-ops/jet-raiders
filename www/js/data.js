@@ -5,16 +5,26 @@ const PW = 24, PH = 44;           // player hitbox
 const TICK = 1 / 60;
 
 const WEAPONS = {
-  pistol:  { name: 'Pistol',      dmg: 20, rate: 0.26, spread: 0.035, speed: 1500, mag: 12, reload: 1.0, pellets: 1, range: 950,  tier: 1, len: 14, col: '#c9ced6' },
-  smg:     { name: 'Storm SMG',   dmg: 10, rate: 0.075, spread: 0.10, speed: 1550, mag: 36, reload: 1.4, pellets: 1, range: 800,  tier: 2, len: 20, col: '#8fa3b8' },
-  rifle:   { name: 'Ranger AR',   dmg: 15, rate: 0.11, spread: 0.035, speed: 1900, mag: 30, reload: 1.6, pellets: 1, range: 1250, tier: 3, len: 26, col: '#6b8f5e' },
-  shotgun: { name: 'Thunder SG',  dmg: 12, rate: 0.75, spread: 0.22, speed: 1350, mag: 6,  reload: 1.8, pellets: 7, range: 520,  tier: 3, len: 24, col: '#a0703f' },
-  laser:   { name: 'Photon',      dmg: 32, rate: 0.36, spread: 0.0,  speed: 4200, mag: 10, reload: 1.8, pellets: 1, range: 1700, tier: 4, len: 26, col: '#45e0ff', beam: true },
-  sniper:  { name: 'Longshot',    dmg: 90, rate: 1.15, spread: 0.003, speed: 3400, mag: 5, reload: 2.2, pellets: 1, range: 2400, tier: 4, len: 34, col: '#3d4a5c', zoom: 1.4 },
-  rocket:  { name: 'Boomer RL',   dmg: 95, rate: 1.25, spread: 0.0,  speed: 760,  mag: 3,  reload: 2.4, pellets: 1, range: 2000, tier: 5, len: 30, col: '#5c6b3d', rocket: true, radius: 150 },
+  pistol:  { name: 'Pistol',         dmg: 20, rate: 0.26, spread: 0.03, speed: 1500, mag: 12, reload: 1.0, pellets: 1, range: 950,  tier: 1, len: 14, col: '#c9ced6' },
+  smg:     { name: 'Storm SMG',      dmg: 10, rate: 0.075, spread: 0.08, speed: 1550, mag: 36, reload: 1.4, pellets: 1, range: 800,  tier: 2, len: 20, col: '#8fa3b8' },
+  rifle:   { name: 'Ranger AR',      dmg: 15, rate: 0.11, spread: 0.03, speed: 1900, mag: 30, reload: 1.6, pellets: 1, range: 1250, tier: 3, len: 26, col: '#6b8f5e' },
+  shotgun: { name: 'Pump Shotgun',   dmg: 12, rate: 0.75, spread: 0.2,  speed: 1350, mag: 6,  reload: 1.8, pellets: 7, range: 520,  tier: 3, len: 24, col: '#a0703f' },
+  laser:   { name: 'Photon Laser',   dmg: 32, rate: 0.36, spread: 0.0,  speed: 4200, mag: 10, reload: 1.8, pellets: 1, range: 1700, tier: 4, len: 26, col: '#45e0ff', beam: true },
+  sniper:  { name: 'Longshot Sniper',dmg: 90, rate: 1.15, spread: 0.002, speed: 3400, mag: 5, reload: 2.2, pellets: 1, range: 2400, tier: 4, len: 34, col: '#3d4a5c', zoom: 1.4 },
+  rocket:  { name: 'Rocket Launcher',dmg: 95, rate: 1.25, spread: 0.0,  speed: 760,  mag: 3,  reload: 2.4, pellets: 1, range: 2000, tier: 5, len: 30, col: '#5c6b3d', rocket: true, radius: 150 },
+  ak:      { name: 'AR-47 Assault',  dmg: 19, rate: 0.12, spread: 0.045, speed: 1850, mag: 30, reload: 1.9, pellets: 1, range: 1200, tier: 3, len: 27, col: '#7a4a22' },
+  magnum:  { name: 'Magnum',         dmg: 46, rate: 0.5,  spread: 0.02, speed: 2000, mag: 6,  reload: 1.6, pellets: 1, range: 1100, tier: 3, len: 16, col: '#b0b4ba' },
+  mp:      { name: 'Mini SMG',       dmg: 7,  rate: 0.055, spread: 0.11, speed: 1500, mag: 32, reload: 1.2, pellets: 1, range: 700,  tier: 2, len: 15, col: '#3a3d42' },
+  lmg:     { name: 'Heavy LMG',      dmg: 13, rate: 0.085, spread: 0.07, speed: 1800, mag: 100, reload: 3.6, pellets: 1, range: 1250, tier: 4, len: 32, col: '#3f4436' },
+  autosg:  { name: 'Auto Shotgun',   dmg: 9,  rate: 0.3,  spread: 0.22, speed: 1300, mag: 10, reload: 2.4, pellets: 6, range: 480,  tier: 4, len: 26, col: '#33363a' },
+  dmr:     { name: 'Marksman DMR',   dmg: 44, rate: 0.42, spread: 0.008, speed: 2800, mag: 10, reload: 2.0, pellets: 1, range: 1900, tier: 4, len: 31, col: '#4a4a3a', zoom: 1.2 },
+  hunter:  { name: '.50 Hunter',     dmg: 140, rate: 1.8, spread: 0.0, speed: 3800, mag: 4,  reload: 2.8, pellets: 1, range: 2800, tier: 5, len: 38, col: '#2c3a2c', zoom: 1.6 },
+  gl:      { name: 'Grenade Launcher',dmg: 85, rate: 0.8, spread: 0.0, speed: 820,  mag: 6,  reload: 2.6, pellets: 1, range: 1200, tier: 5, len: 22, col: '#4f5a3a', gl: true, radius: 130 },
+  flamer:  { name: 'Flamethrower',   dmg: 5,  rate: 0.05, spread: 0.12, speed: 560,  mag: 80, reload: 2.4, pellets: 2, range: 300,  tier: 4, len: 26, col: '#a33a2a', flame: true },
 };
 const WEAPON_KEYS = Object.keys(WEAPONS);
-const PICKUP_POOL = ['smg', 'rifle', 'shotgun', 'laser', 'sniper', 'rocket', 'rifle', 'smg', 'shotgun'];
+const PICKUP_POOL = ['smg', 'rifle', 'shotgun', 'laser', 'sniper', 'rocket', 'ak', 'ak', 'magnum', 'lmg', 'autosg', 'dmr', 'hunter', 'gl', 'flamer', 'rifle', 'shotgun', 'ak', 'sniper', 'smg'];
+const START_POOL = ['mp'];   // everyone starts basic: Pistol + Mini SMG. Everything better is found on the field.
 const NADE = { dmg: 95, radius: 160, fuse: 1.9, count: 3 };
 
 // Modular outfits (all original designs): costume = [hat, face, body, pack, skin, accent]
@@ -119,4 +129,4 @@ function segRect(x0, y0, x1, y1, rx, ry, rw, rh) {
   return tmin;
 }
 
-if (typeof module !== 'undefined') module.exports = { PARTS, SKINS, ACCENTS, fixCostume, randomCostume, PW, PH, TICK, WEAPONS, WEAPON_KEYS, PICKUP_POOL, NADE, COSTUMES, SUIT_COLORS, TEAM_COL, TEAM_NAME, MODES, MAPS, MAP_BY_ID, BOT_NAMES, rng, clamp, lerp, lerpAng, approach, segRect };
+if (typeof module !== 'undefined') module.exports = { START_POOL, PARTS, SKINS, ACCENTS, fixCostume, randomCostume, PW, PH, TICK, WEAPONS, WEAPON_KEYS, PICKUP_POOL, NADE, COSTUMES, SUIT_COLORS, TEAM_COL, TEAM_NAME, MODES, MAPS, MAP_BY_ID, BOT_NAMES, rng, clamp, lerp, lerpAng, approach, segRect };

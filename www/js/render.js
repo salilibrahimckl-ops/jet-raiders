@@ -311,6 +311,42 @@ function drawGun(g, key) {
     case 'laser':
       box(-3, -3.4, L + 6, 6.6, metalFill(g, -3.4, 6.6, '#d8dde3', '#7a828c'), 2.6); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(60,230,255,0.95)'; g.fillRect(2, -0.8, L - 2, 1.6); g.globalCompositeOperation = 'source-over';
       box(L + 3, -1.6, 6, 3.2, '#2a3036', 1.2); box(5, 3, 3, 5, '#2a3036'); break;
+    case 'ak':
+      g.fillStyle = '#7a4a22'; g.beginPath(); g.moveTo(-9, -1.2); g.lineTo(1, -2.2); g.lineTo(1, 2.4); g.lineTo(-4, 2.4); g.lineTo(-9, 4.4); g.closePath(); g.fill(); g.stroke();
+      box(1, -2.8, 12, 5.2, blk); box(13, -2.2, 8, 4.2, '#8a5428', 1.2); box(21, -1.2, L - 14, 1.8, dk); box(L + 5, -2, 3, 3, dk);
+      g.fillStyle = dk; g.beginPath(); g.moveTo(8, 2.4); g.quadraticCurveTo(8.5, 8, 12.5, 10.5); g.lineTo(15, 9.4); g.quadraticCurveTo(11.6, 7, 11.6, 2.4); g.fill(); g.stroke();
+      box(3.6, 2.4, 2.6, 4.4, '#5a3818'); g.fillStyle = '#222'; g.fillRect(18, -4.2, 1.6, 2); break;
+    case 'magnum':
+      box(3, -1, 4.4, 7, '#3a2a1e', 1.4); box(3, -3.6, L, 4.2, metalFill(g, -3.6, 4.2, '#d8dce2', '#7a8088'), 0.8); box(5.5, -3, 4.5, 3.6, '#9aa0a8', 1.6); g.fillStyle = '#555'; g.fillRect(L, -3.6, 2, 1.4); break;
+    case 'mp':
+      box(1, -2.8, L - 2, 5, blk, 1); box(L - 2, -1.2, 5, 1.8, dk); box(5, 2.2, 2.8, 8, dk); box(1.5, 2, 2.6, 3.6, dk); break;
+    case 'lmg':
+      g.fillStyle = '#2c3026'; g.beginPath(); g.moveTo(-9, -1.6); g.lineTo(1, -2.6); g.lineTo(1, 2.6); g.lineTo(-9, 3.8); g.closePath(); g.fill(); g.stroke();
+      box(1, -3.4, 14, 6.4, metalFill(g, -3.4, 6.4, '#4a503e', '#24281e')); box(15, -2.2, L - 12, 3.6, dk); box(L + 3, -1.4, 7, 2.4, dk);
+      box(5, 3, 8, 6, '#3f4a2e', 1.2); g.fillStyle = '#c8a040'; for (let i = 0; i < 4; i++) g.fillRect(6 + i * 1.8, 1.8, 1, 1.4);
+      g.strokeStyle = '#222'; g.lineWidth = 1; g.beginPath(); g.moveTo(L - 4, 1.4); g.lineTo(L - 7, 7); g.moveTo(L - 4, 1.4); g.lineTo(L - 1, 7); g.stroke(); g.strokeStyle = OUT; g.lineWidth = 0.8;
+      box(4, -6, 8, 2.6, dk, 1); break;
+    case 'autosg':
+      g.fillStyle = '#25282c'; g.beginPath(); g.moveTo(-8, -1.4); g.lineTo(1, -2.4); g.lineTo(1, 2.4); g.lineTo(-8, 3.6); g.closePath(); g.fill(); g.stroke();
+      box(1, -3, 13, 5.6, blk); box(14, -2.4, L - 8, 3.2, dk); box(L + 6, -2.8, 3, 4, dk); g.fillStyle = '#2a2d31'; circ(g, 10, 6.5, 4.6); g.fill(); g.stroke(); box(3.5, 2.4, 2.6, 4.4, dk); break;
+    case 'dmr':
+      g.fillStyle = '#4a4a3a'; g.beginPath(); g.moveTo(-9, -1.4); g.lineTo(2, -2.4); g.lineTo(2, 2.4); g.lineTo(-9, 4); g.closePath(); g.fill(); g.stroke();
+      box(2, -2.6, 13, 5, blk); box(15, -2, L - 9, 3.4, metalFill(g, -2, 3.4, '#5a5a48', '#2e2e24')); box(L + 6, -1, 5, 1.8, dk);
+      box(4, -6.8, 10, 3, metalFill(g, -6.8, 3, '#3a3e44', '#15171a'), 1.2); g.fillStyle = 'rgba(120,200,255,0.9)'; g.fillRect(13.4, -6.2, 0.7, 1.8);
+      box(8, 2.4, 3, 6, dk); box(4, 2.4, 2.6, 4.4, dk); break;
+    case 'hunter':
+      g.fillStyle = '#2c3a2c'; g.beginPath(); g.moveTo(-10, -1.6); g.lineTo(2, -2.8); g.lineTo(2, 2.8); g.lineTo(-4, 2.8); g.lineTo(-6, 5.4); g.lineTo(-10, 5.4); g.closePath(); g.fill(); g.stroke();
+      box(2, -3, 14, 6, metalFill(g, -3, 6, '#3e4c3e', '#1c241c')); box(16, -1.8, L - 8, 3, dk); box(L + 8, -2.8, 6, 5, '#15171a', 1);
+      box(4, -8.8, 15, 4.4, metalFill(g, -8.8, 4.4, '#40444a', '#121417'), 2); box(2.6, -9.4, 2.8, 5.6, dk, 0.8); box(18.4, -9.6, 3.2, 6, dk, 0.8); g.fillStyle = 'rgba(120,200,255,0.9)'; g.fillRect(20.6, -8.6, 0.9, 4);
+      g.strokeStyle = '#222'; g.lineWidth = 1; g.beginPath(); g.moveTo(L - 6, 1.6); g.lineTo(L - 10, 8); g.moveTo(L - 6, 1.6); g.lineTo(L - 2, 8); g.stroke(); g.strokeStyle = OUT; g.lineWidth = 0.8; box(7, 2.8, 2.8, 5, dk); break;
+    case 'gl':
+      box(-6, -2.6, 9, 5.6, '#3a3f2e', 1.2); box(3, -3.8, 8, 7.6, metalFill(g, -3.8, 7.6, '#4a4f40', '#20241a'), 2.4);
+      g.fillStyle = '#2a2d22'; for (let i = 0; i < 3; i++) g.fillRect(4 + i * 2.4, -3.8, 1, 7.6);
+      box(11, -3, L - 4, 6, metalFill(g, -3, 6, '#5f6b45', '#2e3522'), 2.4); box(L + 6, -3.4, 2.4, 6.8, dk); box(5, 3.6, 2.8, 5, dk); box(14, -6.6, 4, 3, dk); break;
+    case 'flamer':
+      box(-6, -2, 10, 5, '#3a3d42', 1.2); box(4, -2.8, L - 4, 5.2, metalFill(g, -2.8, 5.2, '#6a6e74', '#2c3035'), 1.4); box(L, -2, 8, 3.6, '#2a2d31', 1);
+      g.fillStyle = '#c0392b'; rr(g, 6, 3, 9, 6.4, 3); g.fill(); g.stroke(); g.fillStyle = '#ffb02e'; g.fillRect(9, 4, 3, 1.2);
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(80,160,255,0.9)'; circ(g, L + 8.5, 0, 1.4); g.fill(); g.globalCompositeOperation = 'source-over'; break;
     case 'rocket':
       box(-8, -4.6, L + 14, 9.2, metalFill(g, -4.6, 9.2, '#5f6b45', '#2e3522'), 3); g.fillStyle = '#2a2d22'; g.fillRect(-8, -4.6, 3, 9.2); g.fillRect(L + 3, -4.6, 3, 9.2);
       box(6, -8.5, 6, 4, dk); box(5, 4.6, 3, 5, dk); box(14, 4.6, 3, 4.5, dk); break;
@@ -430,7 +466,7 @@ function camUpdate(target, dt, map, zoom) {
   let tx = target.x, ty = target.y;
   tx = clamp(tx, vw / 2 - 40, map.W - vw / 2 + 40); ty = clamp(ty, vh / 2 - 300, map.floor + 120 - vh / 2);
   if (map.W + 80 < vw) tx = map.W / 2;
-  R.cam.x = lerp(R.cam.x, tx, Math.min(1, dt * 12)); R.cam.y = lerp(R.cam.y, ty, Math.min(1, dt * 10));
+  R.cam.x = lerp(R.cam.x, tx, Math.min(1, dt * 6)); R.cam.y = lerp(R.cam.y, ty, Math.min(1, dt * 5));
   if (R.kick) { R.cam.x -= Math.cos(R.kickA) * R.kick; R.cam.y -= Math.sin(R.kickA) * R.kick; R.kick = Math.max(0, R.kick - dt * 40); }
 }
 
@@ -529,7 +565,8 @@ function drawPickup(g, k) {
   if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 + 0.25 * Math.sin(R.t * 4 + k.id); g.drawImage(glowSprite(k.kind === 'hp' ? '#ff6060' : '#ffe680'), k.x - 28, k.y + bob - 28, 56, 56); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(k.x, k.y + 22, 14 - bob, 3, 0, 0, 7); g.fill();
   if (k.kind === 'hp') { g.fillStyle = '#fff'; rr(g, k.x - 11, k.y - 9 + bob, 22, 18, 3); g.fill(); g.fillStyle = '#e33'; g.fillRect(k.x - 2.5, k.y - 6 + bob, 5, 12); g.fillRect(k.x - 6, k.y - 2.5 + bob, 12, 5); }
-  else { g.save(); g.translate(k.x - (WEAPONS[k.w].len + 10) / 2, k.y + bob); drawGun(g, k.w); g.restore(); }
+  else { g.save(); g.translate(k.x - (WEAPONS[k.w].len + 10) / 2, k.y + bob); drawGun(g, k.w); g.restore();
+    if (R.opt.names !== false) { g.font = 'bold 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillText(WEAPONS[k.w].name, k.x + 0.8, k.y - 15 + bob); g.fillStyle = '#ffe9a8'; g.fillText(WEAPONS[k.w].name, k.x, k.y - 16 + bob); } }
 }
 
 function drawFlag(g, f, team, carried) {
@@ -544,6 +581,7 @@ function drawFlag(g, f, team, carried) {
 
 function drawBullet(g, b) {
   const sp = Math.hypot(b.vx, b.vy), W = WEAPONS[b.w];
+  if (W.flame) { const k = clamp(b.age / (W.range / W.speed), 0, 1), r = 6 + k * 22; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9 * (1 - k * 0.7); g.drawImage(glowSprite(k < 0.3 ? '#ffe9a0' : k < 0.65 ? '#ff8a20' : '#c0301a'), b.x - r, b.y - r, r * 2, r * 2); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (k > 0.6 && Math.random() < 0.15) fxSmoke(b.x, b.y, 1, 'rgba(60,50,45,'); return; }
   const tl = Math.min((W.beam ? 160 : W.zoom ? 220 : 50), Math.hypot(b.x - b.sx, b.y - b.sy));
   const ux = b.vx / sp, uy = b.vy / sp;
   const col = W.beam ? '#7ff3ff' : W.zoom ? '#ffffff' : '#ffd36a';
@@ -560,6 +598,9 @@ function drawProj(g, q) {
     g.fillStyle = '#6b7a46'; rr(g, -10, -3.5, 18, 7, 3); g.fill(); g.fillStyle = '#d33'; g.fillRect(6, -3.5, 4, 7);
     g.fillStyle = '#ffb02e'; g.beginPath(); g.moveTo(-10, -3); g.lineTo(-20 - Math.random() * 8, 0); g.lineTo(-10, 3); g.fill(); g.restore();
     if (Math.random() < 0.7) fxSmoke(q.x - Math.cos(a) * 14, q.y - Math.sin(a) * 14, 1, 'rgba(160,160,160,');
+  } else if (q.type === 2) {
+    g.fillStyle = '#4f5a3a'; g.strokeStyle = OUT; g.lineWidth = 1; g.beginPath(); g.ellipse(q.x, q.y, 5.5, 4, Math.atan2(q.vy, q.vx), 0, 7); g.fill(); g.stroke();
+    g.fillStyle = '#d4a21c'; g.fillRect(q.x - 1, q.y - 4, 2, 8); if (Math.random() < 0.5) fxSmoke(q.x, q.y, 1, 'rgba(170,170,170,');
   } else {
     g.fillStyle = '#3f5a2a'; g.beginPath(); g.arc(q.x, q.y, 6, 0, 7); g.fill();
     g.fillStyle = Math.sin(R.t * 20) > 0 ? '#ff3030' : '#601010'; g.fillRect(q.x - 1.5, q.y - 8, 3, 3);
@@ -681,7 +722,7 @@ function drawHUD(H) {
     const b = i ? L.w1 : L.w0, k = H.inv[i], Wp = WEAPONS[k], act = H.slot === i;
     g.fillStyle = act ? 'rgba(255,255,255,0.28)' : 'rgba(10,14,24,0.5)'; rr(g, b.x, b.y, b.w, b.h, 8); g.fill();
     if (act) { g.strokeStyle = '#ffd34a'; g.lineWidth = 2; g.stroke(); }
-    g.save(); g.translate(b.x + 10, b.y + 15); drawGun(g, k); g.restore();
+    g.save(); g.translate(b.x + 14, b.y + 15); const sc = Math.min(1.1, 52 / (WEAPONS[k].len + 20)); g.scale(sc, sc); drawGun(g, k); g.restore();
     g.fillStyle = '#fff'; g.font = 'bold 11px system-ui'; g.textAlign = 'right';
     g.fillText(act && H.reloading ? 'RELOAD' : (H.ammo[i] + '/' + Wp.mag), b.x + b.w - 8, b.y + 18);
     g.font = '10px system-ui'; g.fillText(Wp.name, b.x + b.w - 8, b.y + 33);

@@ -8,17 +8,19 @@ function overlapsSolid(solids, x, y, w, h) {
 }
 
 function stepBody(p, inp, dt, map) {
-  const g = 2000 * map.grav, jetA = g * 2.25;
+  const g = 1500 * map.grav, jetA = g * 2.0;
   p.cr = !!(inp.cr && p.onGround);
-  const target = clamp(inp.mx, -1, 1) * (p.cr ? 140 : 310);
-  p.vx = approach(p.vx, target, (p.onGround ? 7000 : 4200) * dt);   // snappy: near-instant start/stop
-  const jt = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
-  p.jet = jt > 0.05;
-  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 34 * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - 9 * jt * dt); } // strong burst, quickly kills a fall
-  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 75 : 0) * dt);
+  const target = clamp(inp.mx, -1, 1) * (p.cr ? 110 : 235) * (inp.fire ? 0.8 : 1);  // slower, steadier; slows a little while shooting
+  p.vx = approach(p.vx, target, (p.onGround ? 1500 : 900) * dt);
+  const want = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
+  p.th = approach(p.th || 0, want, (want > (p.th || 0) ? 4 : 6) * dt);                  // thrust builds up / fades smoothly
+  const jt = p.th; p.jet = jt > 0.08;
+  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 26 * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - 3.5 * jt * dt); }
+  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 45 : 4) * dt);
   p.vy += g * dt;
-  if (p.vy < -560) p.vy = approach(p.vy, -560, 4000 * dt);
-  if (p.vy > 950) p.vy = 950;
+  p.vy *= (1 - 0.6 * dt);                                                                   // light air drag = floaty balance
+  if (p.vy < -400) p.vy = approach(p.vy, -400, 2500 * dt);
+  if (p.vy > 720) p.vy = 720;
   p.vx = clamp(p.vx, -1100, 1100); p.vy = clamp(p.vy, -1100, 1100);
   const S = map.solids;
   // horizontal
@@ -67,7 +69,8 @@ function fireLogic(p, inp, dt) {
       p.ammo[p.slot]--; p.cool = W.rate;
       if (p.ammo[p.slot] === 0) p.reloadT = W.reload;
       const m = muzzle(p);
-      return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0, c: p.cr ? 1 : 0 };
+      const mv = Math.min(1, Math.hypot(p.vx, p.vy) / 260);
+      return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0, c: p.cr ? 1 : 0, m: Math.round(mv * 10) / 10 };
     } else if (p.reloadT <= 0) p.reloadT = W.reload;
   }
   return null;
@@ -77,7 +80,7 @@ function makeBullets(shot, owner, team, real) {
   const W = WEAPONS[shot.w], r = rng(shot.s), out = [];
   const L = 10 + W.len;
   for (let i = 0; i < W.pellets; i++) {
-    const a = shot.a + (r() - 0.5) * 2 * W.spread * (shot.c ? 0.55 : 1);
+    const a = shot.a + (r() - 0.5) * 2 * W.spread * (shot.c ? 0.5 : 1) * (0.55 + 0.9 * (shot.m || 0));  // still = accurate, moving = spray
     const sp = W.speed * (W.pellets > 1 ? 0.85 + r() * 0.3 : 1);
     out.push({ x: shot.x, y: shot.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: W.range / W.speed, dmg: W.dmg, owner, team, w: shot.w, real,
       sx: shot.x + Math.cos(a) * L, sy: shot.y + Math.sin(a) * L, age: 0 });
@@ -128,6 +131,15 @@ class Game {
     this.onEvent = null; this.gid = (Math.random() * 1e9) | 0;
     let pid = 1;
     for (const p of this.map.pickups) this.pickups.push({ id: pid++, x: p[0], y: p[1], kind: 'w', w: PICKUP_POOL[(Math.random() * PICKUP_POOL.length) | 0], active: true, t: 0, fixed: true });
+    { // more weapons on the field: one spot on most wide platforms
+      const have = this.pickups.map(k => [k.x, k.y]);
+      for (const r of this.map.solids) {
+        if (r[0] < 0 || r[0] >= this.map.W || r[1] < 100 || r[2] < 200 || r[2] > 1500) continue;
+        const x = r[0] + r[2] / 2, y = r[1] - 30;
+        if (have.some(h => Math.hypot(h[0] - x, h[1] - y) < 430)) continue;
+        have.push([x, y]); this.pickups.push({ id: pid++, x: Math.round(x), y, kind: 'w', w: PICKUP_POOL[(Math.random() * PICKUP_POOL.length) | 0], active: true, t: 0, fixed: true });
+      }
+    }
     for (const p of this.map.medkits) this.pickups.push({ id: pid++, x: p[0], y: p[1], kind: 'hp', active: true, t: 0, fixed: true });
     this.pid = pid;
     if (cfg.mode === 'ctf') {
@@ -140,7 +152,7 @@ class Game {
 
   addPlayer(id, info) {
     const p = {
-      id, name: info.name || 'Raider', costume: info.costume | 0, color: info.color || '#3f8f4a', team: info.team || '', bot: !!info.bot, skill: info.skill || 1,
+      id, name: info.name || 'Raider', costume: info.costume, color: info.color || '#3f8f4a', team: info.team || '', bot: !!info.bot, skill: info.skill || 1,
       x: 0, y: -999, vx: 0, vy: 0, ang: 0, face: 1, onGround: false, jet: false, fuel: 100, hp: 100, dead: true, respawnT: 0.05,
       inv: ['pistol', 'smg'], slot: 0, ammo: [12, 36], cool: 0, reloadT: 0, nades: NADE.count, nadeCool: 0, shotN: 0, lastShotN: 0, pickN: 0,
       k: 0, d: 0, cap: 0, elim: false, spawnN: 0, prot: 0, lastHurt: -9, walk: 0, ai: {}, wantPick: false, lastFire: -9,
@@ -173,7 +185,7 @@ class Game {
     }
     p.x = best[0] - PW / 2; p.y = best[1]; p.vx = 0; p.vy = 0;
     p.hp = 100; p.fuel = 100; p.dead = false; p.prot = 1.6; p.nades = NADE.count;
-    p.inv = ['pistol', ['smg', 'rifle', 'shotgun'][(Math.random() * 3) | 0]];
+    p.inv = ['pistol', START_POOL[(Math.random() * START_POOL.length) | 0]];
     p.slot = 1; p.ammo = [WEAPONS[p.inv[0]].mag, WEAPONS[p.inv[1]].mag]; p.reloadT = 0; p.cool = 0.3;
     p.spawnN++; p.ai = {};
     this.emit({ k: 'sp', id: p.id });
@@ -199,6 +211,11 @@ class Game {
         const dx = (o.x + PW / 2 - cx) * f, dy = Math.abs(o.y + PH / 2 - cy);
         if (dx > -4 && dx < 34 && dy < 30) { p.lastMelee = this.time; this.emit({ k: 'ml', id: p.id }); o.vx += f * 380; o.vy -= 160; if (!o.bot) this.emit({ k: 'kb', id: o.id, vx: f * 380, vy: -160 }); this.hurt(o, 45, p.id, 'melee', false); return; }
       }
+    }
+    if (W.gl) {
+      this.projs.push({ id: this.nid++, type: 2, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * W.speed + p.vx * 0.3, vy: Math.sin(sh.a) * W.speed - 60, t: 1.6, owner: p.id, team: p.team, b: 0 });
+      this.emit({ k: 'b', x: sh.x, y: sh.y, a: sh.a, w: sh.w, s: sh.s, o: p.id, r: 1 });
+      return;
     }
     if (W.rocket) {
       this.projs.push({ id: this.nid++, type: 0, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * W.speed, vy: Math.sin(sh.a) * W.speed, t: 3, owner: p.id, team: p.team });
@@ -265,7 +282,7 @@ class Game {
     if (p.inv[other] === best.w) p.slot = other;
     else p.inv[p.slot] = best.w;
     p.ammo[p.slot] = WEAPONS[best.w].mag; p.reloadT = 0;
-    if (best.fixed) { best.active = false; best.t = 14; } else best.dead = true;
+    if (best.fixed) { best.active = false; best.t = 10; } else best.dead = true;
     this.emit({ k: 'pk', id: p.id, w: best.w });
   }
 
@@ -324,6 +341,13 @@ class Game {
         for (const p of targets) { if (p.dead || p.id === r.owner) continue; const t = segRect(r.x, r.y, x1, y1, p.x, p.y, PW, PH); if (t >= 0 && t < hit) hit = t; }
         if (hit <= 1 || r.t <= 0) { const hx = r.x + (x1 - r.x) * Math.min(1, hit), hy = r.y + (y1 - r.y) * Math.min(1, hit); this.projs.splice(i, 1); this.explode(hx, hy, WEAPONS.rocket.radius, WEAPONS.rocket.dmg, r.owner, 'rocket'); continue; }
         r.x = x1; r.y = y1;
+      } else if (r.type === 2) {
+        r.vy += g * 0.8 * dt;
+        let hitP = false;
+        for (const p of targets) { if (p.dead || p.id === r.owner) continue; if (r.x > p.x - 4 && r.x < p.x + PW + 4 && r.y > p.y && r.y < p.y + PH) { hitP = true; break; } }
+        r.x += r.vx * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.x -= r.vx * dt; r.vx *= -0.5; r.b++; }
+        r.y += r.vy * dt; if (overlapsSolid(S, r.x - 4, r.y - 4, 8, 8)) { r.y -= r.vy * dt; r.vy *= -0.45; r.vx *= 0.7; r.b++; }
+        if (hitP || r.t <= 0 || r.b > 2) { this.projs.splice(i, 1); this.explode(r.x, r.y, WEAPONS.gl.radius, WEAPONS.gl.dmg, r.owner, 'gl'); }
       } else {
         r.vy += g * dt;
         r.x += r.vx * dt; if (overlapsSolid(S, r.x - 5, r.y - 5, 10, 10)) { r.x -= r.vx * dt; r.vx *= -0.45; }
@@ -427,7 +451,7 @@ class Game {
       // weapon choice
       if (best) {
         const w0 = WEAPONS[p.inv[0]], w1 = WEAPONS[p.inv[1]];
-        const score = (w, a) => (a > 0 ? 1 : 0.2) * (w.tier + (bd < 220 && w.pellets > 1 ? 3 : 0) + (bd > 700 && w.zoom ? 2 : 0) - (bd < 160 && w.rocket ? 4 : 0));
+        const score = (w, a) => (a > 0 ? 1 : 0.2) * (w.tier + (bd < 220 && w.pellets > 1 ? 3 : 0) + (bd > 700 && w.zoom ? 2 : 0) - (bd < 160 && (w.rocket || w.gl) ? 4 : 0) + (bd < 260 && w.flame ? 3 : 0) - (bd > 320 && w.flame ? 4 : 0));
         const want = score(w1, p.ammo[1]) > score(w0, p.ammo[0]) ? 1 : 0;
         if (want !== p.slot && p.reloadT <= 0) ai.doSwap = true;
       }
@@ -438,7 +462,7 @@ class Game {
     if (ai.goal) { gx = ai.goal[0]; gy = ai.goal[1]; }
     else if (tgt) {
       const W = WEAPONS[p.inv[p.slot]];
-      const ideal = W.pellets > 1 ? 110 : W.zoom ? 600 : W.rocket ? 450 : 280;
+      const ideal = W.flame ? 130 : W.pellets > 1 ? 110 : W.zoom ? 600 : (W.rocket || W.gl) ? 420 : 280;
       const dx = tgt.x - p.x;
       ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafeT = 0.6 + Math.random() * 1.2; ai.strafe = Math.random() < 0.5 ? -1 : 1; }
       if (ai.los && Math.abs(dx) < ideal) gx = p.x + ai.strafe * 120; else gx = tgt.x;
@@ -468,7 +492,7 @@ class Game {
       p.ang = lerpAng(p.ang, want, Math.min(1, [5, 9, 15][sk] * dt));
       if (ai.los) ai.seen += dt;
       let ad = want - p.ang; while (ad > Math.PI) ad -= 2 * Math.PI; while (ad < -Math.PI) ad += 2 * Math.PI;
-      fire = ai.los && ai.seen > [0.65, 0.35, 0.16][sk] && d < W.range * 0.95 && Math.abs(ad) < 0.25 && !(W.rocket && d < 130);
+      fire = ai.los && ai.seen > [0.65, 0.35, 0.16][sk] && d < W.range * 0.95 && Math.abs(ad) < 0.25 && !((W.rocket || W.gl) && d < 130);
       if (!ai.los && mx) p.ang = lerpAng(p.ang, mx > 0 ? 0 : Math.PI, 4 * dt);
     } else if (mx) p.ang = lerpAng(p.ang, mx > 0 ? 0 : Math.PI, 4 * dt);
     const inp = { mx, jet, fire, swap: !!ai.doSwap, nade: !!(ai.doNade && tgt), reload: false, pick: false };

@@ -362,9 +362,9 @@ function clientTick(dt, inp) {
     if (sh) {
       S.shots.push(Object.assign({ at: now() }, sh));
       R.flashes.set(me.id, R.t);
-      if (sh.w !== 'nade' && !WEAPONS[sh.w].beam && !WEAPONS[sh.w].rocket) fxCasing(sh.x, sh.y, sh.a);
+      if (sh.w !== 'nade' && !WEAPONS[sh.w].beam && !WEAPONS[sh.w].rocket && !WEAPONS[sh.w].gl && !WEAPONS[sh.w].flame) fxCasing(sh.x, sh.y, sh.a);
       if (sh.w === 'nade') sfxShot('nade');
-      else { sfxShot(sh.w); camKick(sh.w, sh.a); if (!WEAPONS[sh.w].rocket) for (const b of makeBullets(sh, me.id, myTeam(), false)) S.cBullets.push(b); }
+      else { sfxShot(sh.w); camKick(sh.w, sh.a); if (!WEAPONS[sh.w].rocket && !WEAPONS[sh.w].gl) for (const b of makeBullets(sh, me.id, myTeam(), false)) S.cBullets.push(b); }
     }
     if (inp.pick) S.pickN++;
     if (inp.reload && me.reloadT > 0) sfxReload();
@@ -377,7 +377,7 @@ function clientTick(dt, inp) {
       sh: S.shots.map(s => ({ n: s.n, x: s.x, y: s.y, a: s.a, w: s.w, s: s.s })) });
   }
 }
-function camKick(w, a) { const W = WEAPONS[w]; if (!W) return; R.kick = Math.min(10, (R.kick || 0) + (W.rocket ? 7 : W.zoom ? 6 : W.pellets > 1 ? 5 : W.dmg > 18 ? 2.5 : 1.4)); R.kickA = a; }
+function camKick(w, a) { const W = WEAPONS[w]; if (!W) return; R.kick = Math.min(5, (R.kick || 0) + (W.rocket || W.gl ? 3.5 : W.zoom ? 3 : W.pellets > 1 && !W.flame ? 2.5 : W.flame ? 0.2 : W.dmg > 18 ? 1.2 : 0.6)); R.kickA = a; }
 function myTeam() { const i = S.info.get(S.myId); return i ? i.team : ''; }
 
 // ---------------- events / effects ----------------
@@ -396,7 +396,7 @@ function handleEvent(e, isHost) {
   switch (e.k) {
     case 'b': {
       R.flashes.set(e.o, R.t);
-      if ((e.o !== me || isHost) && !e.r && !WEAPONS[e.w].beam && Math.abs(e.x - R.cam.x) < 900) fxCasing(e.x, e.y, e.a);
+      if ((e.o !== me || isHost) && !e.r && !WEAPONS[e.w].beam && !WEAPONS[e.w].flame && Math.abs(e.x - R.cam.x) < 900) fxCasing(e.x, e.y, e.a);
       if (e.o !== me) { sfxShot(e.w, volAt(e.x, e.y) * 0.8); if (!isHost && !e.r) for (const b of makeBullets(e, e.o, teamOf(e.o), false)) S.cBullets.push(b); }
       else if (isHost) { sfxShot(e.w); camKick(e.w, e.a); }
       break;
@@ -411,7 +411,7 @@ function handleEvent(e, isHost) {
       break;
     case 'k': {
       { const vp = S.view && S.view.players.find(p => p.id === e.v); fxGibs(e.x, e.y, vp ? (vp.suit || vp.color) : '#888', e.c); }
-      const a = nameOf(e.a), v = nameOf(e.v), w = WEAPONS[e.w] ? WEAPONS[e.w].name : e.w === 'nade' ? 'Grenade' : '';
+      const a = nameOf(e.a), v = nameOf(e.v), w = WEAPONS[e.w] ? WEAPONS[e.w].name : e.w === 'nade' ? 'Grenade' : e.w === 'melee' ? 'Melee' : '';
       pushFeed(e.a === e.v ? v + (e.w === 'fall' ? ' fell off' : ' blew up') : a + ' ▸ ' + w + (e.hs ? ' ✦' : '') + ' ▸ ' + v, e.a === me || e.v === me);
       if (e.v === me) { sfxDie(); S.deathAt = now(); S.killer = e.a; S.streakN = 0; if (S.me) S.me.dead = true; if (SET.vib && navigator.vibrate) try { navigator.vibrate(120); } catch (x) {} }
       if (e.a === me && e.v !== me) {
@@ -475,7 +475,7 @@ function touchMoveOne(t) {
   let dx = (t.clientX - s.ox) / r, dy = (t.clientY - s.oy) / r; const m = Math.hypot(dx, dy);
   if (m > 1) { dx /= m; dy /= m; }
   s.dx = dx; s.dy = dy;
-  if (st === 'rs' && m > 0.2) IN.aim = Math.atan2(dy, dx);
+  if (st === 'rs' && m > 0.2) IN.aimT = Math.atan2(dy, dx);
 }
 function touchMove(ev) { if (!document.body.classList.contains('ingame')) return; ev.preventDefault(); for (const t of ev.changedTouches) touchMoveOne(t); }
 function touchEnd(ev) {
@@ -491,6 +491,7 @@ function readInput() {
     if (l.dy < -0.22) jet = clamp((-l.dy - 0.22) / 0.58, 0.25, 1);   // analog thrust: push further = fly harder
     IN.crouch = l.active && l.dy > 0.55 && ax < 0.5;
     const r = IN.rs;
+    if (IN.aimT != null) IN.aim = lerpAng(IN.aim, IN.aimT, 0.35);   // smooth out finger jitter for steadier aim
     fire = SET.fireMode === 'button' ? !!IN.fireHeld : (r.active && Math.hypot(r.dx, r.dy) > SET.fireAt);
     if (r.active && SET.aimAssist) IN.aim = assistAim(IN.aim, SET.aimAssist === 2 ? 0.16 : 0.08);
   }

@@ -159,11 +159,20 @@ const GUN = {
   shotgun: { crack: 0.4, cf: 2400, body: 0.9, bf: 800, bd: 0.42, thump: 0.5, tf: 90 },
   sniper:  { crack: 0.6, cf: 2800, body: 0.9, bf: 900, bd: 0.6, thump: 0.55, tf: 80 },
   rocket:  { crack: 0.1, cf: 1500, body: 0.7, bf: 500, bd: 0.7, thump: 0.3, tf: 70 },
+  ak:      { crack: 0.45, cf: 2900, body: 0.65, bf: 1000, bd: 0.2, thump: 0.35, tf: 115 },
+  magnum:  { crack: 0.55, cf: 2600, body: 0.8, bf: 900, bd: 0.35, thump: 0.5, tf: 95 },
+  mp:      { crack: 0.2, cf: 4000, body: 0.3, bf: 2000, bd: 0.07, thump: 0.12, tf: 200 },
+  lmg:     { crack: 0.4, cf: 2800, body: 0.6, bf: 1000, bd: 0.17, thump: 0.35, tf: 110 },
+  autosg:  { crack: 0.35, cf: 2400, body: 0.75, bf: 850, bd: 0.3, thump: 0.42, tf: 95 },
+  dmr:     { crack: 0.55, cf: 3000, body: 0.75, bf: 1000, bd: 0.4, thump: 0.45, tf: 90 },
+  hunter:  { crack: 0.7, cf: 2600, body: 1.0, bf: 700, bd: 0.8, thump: 0.7, tf: 65 },
+  gl:      { crack: 0.1, cf: 1200, body: 0.5, bf: 600, bd: 0.25, thump: 0.5, tf: 90 },
 };
 function sfxShot(w, vol) {
   if (!ok()) return; vol = vol == null ? 1 : vol; if (vol < 0.03) return;
   const t = SND.ac.currentTime, P = (0.92 + Math.random() * 0.16);
   if (w === 'laser') { osc(t, 1800 * P, 0.2, 'sawtooth', 0.12 * vol, SND.sfx, { slide: 260, lp: 4000 }); osc(t, 900 * P, 0.15, 'square', 0.06 * vol, SND.sfx, { slide: 200 }); return; }
+  if (w === 'flamer') { nz(t, 0.12, 0.12 * vol, 'bandpass', 700 + Math.random() * 300, SND.sfx, { q: 0.4 }); return; }
   if (w === 'nade') { osc(t, 500, 0.06, 'triangle', 0.1 * vol); nz(t, 0.15, 0.08 * vol, 'bandpass', 1200); return; }
   const g = GUN[w] || GUN.pistol;
   nz(t, 0.06, g.crack * vol, 'highpass', g.cf * P, SND.sfx, { q: 0.5 });
