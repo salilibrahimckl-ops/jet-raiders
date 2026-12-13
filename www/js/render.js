@@ -52,6 +52,32 @@ function buildTheme(map) {
     const np = Math.max(0, Math.round(s[2] / 160 + rand() * 0.6 - 0.3));
     for (let i = 0; i < np; i++) th.props.push({ x: s[0] + 18 + rand() * Math.max(1, s[2] - 36), y: s[1], t: PROPS[(rand() * PROPS.length) | 0], k: rand(), f: rand() < 0.5 ? 1 : -1 });
   }
+  // natural land: irregular rocky silhouettes for each solid (collision stays the same)
+  th.natural = !['neon', 'outpost'].includes(map.theme);
+  th.land = new Map();
+  if (th.natural) for (const r of map.solids) {
+    if (r[0] < -10 || r[0] >= map.W || r[1] < -100) continue;
+    const lr = rng((r[0] * 31 + r[1] * 17 + r[2]) | 0), x = r[0], y = r[1], w = r[2], h = r[3];
+    const thin = h <= 70, maxD = thin ? Math.min(80, Math.max(20, w * 0.28)) : 6;
+    const top = [], pts = [];
+    const n = Math.max(3, Math.round(w / 18));
+    for (let i = 0; i <= n; i++) { const t = i / n; let yy = y + (lr() - 0.5) * 2.6; if (i === 0 || i === n) yy = y + 3; top.push([x - 3 + t * (w + 6), yy]); }
+    for (const p of top) pts.push(p);
+    // right side
+    const sideN = Math.max(1, Math.round(h / 14));
+    for (let i = 1; i <= sideN; i++) pts.push([x + w + 2 + (lr() - 0.35) * 5, y + 3 + (h - 3) * i / sideN]);
+    // underside
+    const bn = Math.max(3, Math.round(w / 16));
+    for (let i = 1; i < bn; i++) {
+      const t = 1 - i / bn; let d = thin ? maxD * Math.pow(Math.sin(Math.PI * t), 0.85) * (0.65 + 0.35 * lr()) : lr() * maxD;
+      if (thin && lr() < 0.18) d += 10 + lr() * 18;            // hanging rock spike
+      pts.push([x + t * w + (lr() - 0.5) * 6, y + h + d]);
+    }
+    // left side
+    for (let i = sideN; i >= 1; i--) pts.push([x - 2 - (lr() - 0.35) * 5, y + 3 + (h - 3) * i / sideN]);
+    const path = new Path2D(); path.moveTo(pts[0][0], pts[0][1]); for (const p of pts) path.lineTo(p[0], p[1]); path.closePath();
+    th.land.set(r, { path, top, bottom: y + h + maxD + 30 });
+  }
   // stars
   th.stars = []; for (let i = 0; i < 140; i++) th.stars.push([rand(), rand() * 0.75, rand() * 1.6 + 0.4, rand() * 6]);
   th.clouds = []; for (let i = 0; i < 8; i++) th.clouds.push([rand() * 3000, rand() * 0.35, 60 + rand() * 90]);
@@ -75,6 +101,12 @@ function makeTexture(g, theme, T, rand) {
   if (theme === 'crypt') { // rough carved stone
     for (let y = 0; y < S; y += 24) for (let x = ((y / 24) % 2) * 20 - 20; x < S; x += 40) { g.fillStyle = shade(T.plat, 0.8 + rand() * 0.3); rr(g, x + 1.5, y + 1.5, 37, 21, 5); g.fill(); g.fillStyle = 'rgba(255,240,220,0.07)'; g.fillRect(x + 3, y + 2, 32, 2); }
     speck(60, 0.05); return;
+  }
+  if (theme === 'canyon' || theme === 'beach' || theme === 'moon') { // natural rock: layered strata, pebbles and cracks
+    for (let y = 0; y < S; y += 6 + rand() * 10) { g.fillStyle = rand() < 0.5 ? shade(T.plat, 1.08) : shade(T.plat, 0.9); g.fillRect(0, y, S, 3 + rand() * 6); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = rand() < 0.5 ? shade(T.plat, 0.72) : shade(T.plat, 1.2); g.beginPath(); g.ellipse(rand() * S, rand() * S, 2 + rand() * 5, 1.5 + rand() * 3, rand() * 3, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1; for (let i = 0; i < 6; i++) { let x = rand() * S, y = rand() * S; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rand() - 0.5) * 16; y += rand() * 10; g.lineTo(x, y); } g.stroke(); }
+    speck(60, 0.06); return;
   }
   if (theme === 'jungle' || theme === 'canyon') {
     // stone blocks with bevel
@@ -634,6 +666,28 @@ function drawProp(g, o) {
   }
 }
 
+function drawLand(g, r, L, T) {
+  const th = R.theme.theme;
+  // soft shadow behind
+  g.save(); g.translate(5, 7); g.fillStyle = 'rgba(0,0,0,0.2)'; g.fill(L.path); g.restore();
+  // rock body with texture, then depth shading toward the underside
+  g.fillStyle = R.theme.pattern; g.fill(L.path);
+  const dg = g.createLinearGradient(0, r[1], 0, L.bottom); dg.addColorStop(0, 'rgba(0,0,0,0)'); dg.addColorStop(0.55, 'rgba(0,0,0,0.18)'); dg.addColorStop(1, 'rgba(0,0,0,0.5)');
+  g.fillStyle = dg; g.fill(L.path);
+  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1.3; g.lineJoin = 'round'; g.stroke(L.path);
+  // surface cap following the uneven top
+  const tp = L.top; g.lineCap = 'round'; g.lineJoin = 'round';
+  const line = (w, col, dy) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(tp[0][0], tp[0][1] + dy); for (const p of tp) g.lineTo(p[0], p[1] + dy); g.stroke(); };
+  line(8, shade(T.top, 0.75), 3);
+  line(6.5, T.top, 1.5);
+  line(1.6, 'rgba(255,255,255,0.45)', -1);
+  if (th === 'frost' || th === 'jungle' || th === 'beach') { // drips / grass fringe hanging over the edge
+    g.fillStyle = th === 'frost' ? '#f6fcff' : th === 'jungle' ? '#4f9a30' : shade(T.top, 0.9);
+    for (let i = 1; i < tp.length - 1; i += 1) { const p = tp[i], k = (i * 7919) % 5; if (k > 2) continue; g.beginPath(); g.moveTo(p[0] - 3, p[1] + 4); g.lineTo(p[0] + 3, p[1] + 4); g.lineTo(p[0] + (k - 1), p[1] + 9 + k * 2.5); g.closePath(); g.fill(); }
+  }
+  g.lineCap = 'butt';
+}
+
 function drawWeather(g, map) {
   const w = R.theme.T.weather; if (!w || R.lowFx || !R.opt.weather) return;
   const x0 = R.cam.x - R.W / R.scale / 2, y0 = R.cam.y - R.H / R.scale / 2, vw = R.W / R.scale, vh = R.H / R.scale;
@@ -715,6 +769,8 @@ function drawWorld(V, dt) {
   // platforms
   for (const r of map.solids) {
     if (r[0] > vx1 || r[0] + r[2] < vx0 || r[1] < -100) continue;
+    const land = R.theme.land && R.theme.land.get(r);
+    if (land) { drawLand(g, r, land, T); continue; }
     if (!R.lowFx && r[3] < 80) { const sg = g.createLinearGradient(0, r[1] + r[3], 0, r[1] + r[3] + 34); sg.addColorStop(0, 'rgba(0,0,0,0.28)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(r[0] + 4, r[1] + r[3], r[2] - 8, 34); }
     g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(r[0] + 6, r[1] + 8, r[2], Math.min(r[3], 40)); // drop shadow
     g.fillStyle = R.theme.pattern; g.fillRect(r[0], r[1], r[2], r[3]);
