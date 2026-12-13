@@ -32,6 +32,9 @@ for (const k of ['pistol', 'magnum', 'mp', 'smg']) {
   const b = WEAPONS[k];
   WEAPONS[k + '2'] = Object.assign({}, b, { name: 'Dual ' + (k === 'mp' ? 'Mini SMGs' : k === 'smg' ? 'Storm SMGs' : b.name + 's'), rate: b.rate * 0.55, mag: b.mag * 2, spread: b.spread * 1.25, reload: b.reload * 1.35, dual: k, tier: b.tier + 1 });
 }
+// reserve ammo carried with each gun (pistol and fists never run out)
+const RESERVE = { pistol: Infinity, fists: Infinity, smg: 72, rifle: 60, shotgun: 18, laser: 20, sniper: 10, rocket: 3, ak: 60, magnum: 18, mp: 64, lmg: 100, autosg: 20, dmr: 20, hunter: 8, gl: 6, flamer: 80 };
+for (const k in WEAPONS) WEAPONS[k].res = RESERVE[k] != null ? RESERVE[k] : (WEAPONS[k].dual ? RESERVE[WEAPONS[k].dual] * 2 : 60);
 const WEAPON_KEYS = Object.keys(WEAPONS);
 // common guns appear often, power weapons are rare
 const PICKUP_POOL = ['smg', 'smg', 'rifle', 'rifle', 'rifle', 'shotgun', 'shotgun', 'ak', 'ak', 'ak', 'magnum', 'magnum', 'autosg', 'dmr', 'dmr', 'sniper', 'laser', 'flamer', 'lmg', 'rocket', 'gl', 'hunter'];
@@ -65,6 +68,7 @@ const MODES = {
   tdm:   { name: 'Team Deathmatch', teams: true,  lives: false, desc: 'Red vs Blue. First team to the kill limit.' },
   tsurv: { name: 'Team Survival',   teams: true,  lives: true,  desc: 'Red vs Blue with limited lives.' },
   ctf:   { name: 'Capture the Flag',teams: true,  lives: false, desc: 'Steal the enemy flag and bring it home.' },
+  waves: { name: 'Wave Survival',   teams: true,  lives: true,  desc: 'Team up against growing waves of bots. How many waves can you survive?' },
 };
 
 // ---- Maps ----------------------------------------------------------------

@@ -682,8 +682,12 @@ function drawWeather(g, map) {
 function drawPickup(g, k) {
   if (!k.active) { if (k.fixed !== false) { g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(k.x - 16, k.y + 14, 32, 3); } return; }
   const bob = Math.sin(R.t * 3 + k.id) * 3;
-  if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 + 0.25 * Math.sin(R.t * 4 + k.id); g.drawImage(glowSprite(k.kind === 'hp' ? '#ff6060' : k.kind === 'sh' ? '#80c0ff' : '#ffe680'), k.x - 28, k.y + bob - 28, 56, 56); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  if (!R.lowFx) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 + 0.25 * Math.sin(R.t * 4 + k.id); g.drawImage(glowSprite(k.kind === 'hp' ? '#ff6060' : k.kind === 'sh' ? '#80c0ff' : k.kind === 'gas' ? '#a0e060' : k.kind === 'mine' ? '#ff7060' : '#ffe680'), k.x - 28, k.y + bob - 28, 56, 56); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(k.x, k.y + 22, 14 - bob, 3, 0, 0, 7); g.fill();
+  if (k.kind === 'gas' || k.kind === 'mine') { g.save(); g.translate(k.x, k.y + bob);
+    if (k.kind === 'gas') { g.fillStyle = '#5a7a3a'; g.strokeStyle = OUT; g.lineWidth = 1; rr(g, -6, -9, 12, 18, 3); g.fill(); g.stroke(); g.fillStyle = '#c8d84a'; g.fillRect(-6, -1, 12, 3); g.fillStyle = '#333'; g.fillRect(-3, -12, 6, 3); }
+    else { g.fillStyle = '#2e3328'; g.strokeStyle = OUT; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 2, 11, 5, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#4a5238'; g.fillRect(-6, -4, 12, 4); g.fillStyle = '#ff3030'; g.beginPath(); g.arc(0, -5, 2, 0, 7); g.fill(); }
+    g.restore(); if (R.opt.names !== false) { g.font = 'bold 9px system-ui'; g.textAlign = 'center'; g.fillStyle = k.kind === 'gas' ? '#c8e88a' : '#ffb0a0'; g.fillText(k.kind === 'gas' ? 'Gas Grenades' : 'Proximity Mines', k.x, k.y - 20 + bob); } return; }
   if (k.kind === 'sh') { g.save(); g.translate(k.x, k.y + bob); const sg = g.createLinearGradient(-8, 0, 8, 0); sg.addColorStop(0, 'rgba(160,190,220,0.8)'); sg.addColorStop(1, 'rgba(70,90,120,0.9)'); g.fillStyle = sg; g.strokeStyle = OUT; g.lineWidth = 1.2; rr(g, -8, -14, 16, 28, 4); g.fill(); g.stroke(); g.fillStyle = 'rgba(20,25,35,0.6)'; g.fillRect(-8, -8, 16, 3); g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(-5, -11, 2, 22); g.restore();
     if (R.opt.names !== false) { g.font = 'bold 9px system-ui'; g.textAlign = 'center'; g.fillStyle = '#cfe6ff'; g.fillText('Riot Shield', k.x, k.y - 20 + bob); } return; }
   if (k.kind === 'hp') { g.fillStyle = '#fff'; rr(g, k.x - 11, k.y - 9 + bob, 22, 18, 3); g.fill(); g.fillStyle = '#e33'; g.fillRect(k.x - 2.5, k.y - 6 + bob, 5, 12); g.fillRect(k.x - 6, k.y - 2.5 + bob, 12, 5); }
@@ -720,6 +724,13 @@ function drawProj(g, q) {
     g.fillStyle = '#6b7a46'; rr(g, -10, -3.5, 18, 7, 3); g.fill(); g.fillStyle = '#d33'; g.fillRect(6, -3.5, 4, 7);
     g.fillStyle = '#ffb02e'; g.beginPath(); g.moveTo(-10, -3); g.lineTo(-20 - Math.random() * 8, 0); g.lineTo(-10, 3); g.fill(); g.restore();
     if (Math.random() < 0.7) fxSmoke(q.x - Math.cos(a) * 14, q.y - Math.sin(a) * 14, 1, 'rgba(160,160,160,');
+  } else if (q.type === 3) {
+    g.fillStyle = '#5a7a3a'; g.strokeStyle = OUT; g.lineWidth = 1; rr(g, q.x - 4, q.y - 6, 8, 12, 2); g.fill(); g.stroke(); g.fillStyle = '#c8d84a'; g.fillRect(q.x - 4, q.y - 1, 8, 2); g.fillStyle = '#333'; g.fillRect(q.x - 2, q.y - 8, 4, 2);
+    if (Math.random() < 0.4) fxSmoke(q.x, q.y, 1, 'rgba(150,200,90,');
+  } else if (q.type === 4) {
+    g.fillStyle = '#2e3328'; g.strokeStyle = OUT; g.lineWidth = 1; g.beginPath(); g.ellipse(q.x, q.y, 7, 3.5, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#4a5238'; g.fillRect(q.x - 4, q.y - 4.5, 8, 2);
+    const on = q.st === 2 ? Math.sin(R.t * 10) > 0 : q.st === 1; g.fillStyle = on ? '#ff3030' : '#601010'; g.beginPath(); g.arc(q.x, q.y - 4, 1.6, 0, 7); g.fill();
+    if (on && !R.lowFx) { g.globalCompositeOperation = 'lighter'; g.drawImage(glowSprite('#ff3030'), q.x - 9, q.y - 13, 18, 18); g.globalCompositeOperation = 'source-over'; }
   } else if (q.type === 2) {
     g.fillStyle = '#4f5a3a'; g.strokeStyle = OUT; g.lineWidth = 1; g.beginPath(); g.ellipse(q.x, q.y, 5.5, 4, Math.atan2(q.vy, q.vx), 0, 7); g.fill(); g.stroke();
     g.fillStyle = '#d4a21c'; g.fillRect(q.x - 1, q.y - 4, 2, 8); if (Math.random() < 0.5) fxSmoke(q.x, q.y, 1, 'rgba(170,170,170,');
@@ -794,6 +805,12 @@ function drawWorld(V, dt) {
     g.fillStyle = '#ff4a3a'; g.beginPath(); g.arc(L, 0, 2.6, 0, 7); g.fill(); g.restore();
   }
   for (const q of V.projs) drawProj(g, q);
+  if (V.clouds) for (const c of V.clouds) {
+    const a = Math.min(1, c[3] / 1.5), n = 7;
+    for (let i = 0; i < n; i++) { const ang = i / n * 6.28 + R.t * 0.3, d = c[2] * 0.45 * (0.6 + 0.4 * Math.sin(R.t * 0.7 + i)); const x = c[0] + Math.cos(ang) * d, y = c[1] + Math.sin(ang) * d * 0.6; const rr2 = c[2] * 0.55;
+      const gg = g.createRadialGradient(x, y, 0, x, y, rr2); gg.addColorStop(0, 'rgba(140,200,70,' + (0.32 * a).toFixed(2) + ')'); gg.addColorStop(1, 'rgba(110,170,50,0)'); g.fillStyle = gg; g.fillRect(x - rr2, y - rr2, rr2 * 2, rr2 * 2); }
+    if (Math.random() < 0.3) addPart({ x: c[0] + (Math.random() - 0.5) * c[2], y: c[1] + (Math.random() - 0.5) * c[2] * 0.6, vx: (Math.random() - 0.5) * 20, vy: -10, life: 1.2, max: 1.2, s: 8, c: 'rgba(150,210,80,', smoke: 1, g: 0 });
+  }
   for (const b of V.bullets) drawBullet(g, b);
   // particles
   for (const p of R.parts) {
@@ -829,6 +846,7 @@ function hudLayout() {
     lstick: { x: ls.x, y: ls.y, r: sr },
     rstick: { x: rs.x, y: rs.y, r: sr },
     nade: { x: bx(br * 3.4 * sk), y: H * 0.88, r: br },
+    ntype: { x: bx(br * 3.4 * sk) - side * br * 1.55, y: H * 0.88 + br * 0.35, r: br * 0.55 },
     reload: { x: bx(br * 3.3 * sk), y: H * 0.88 - br * 2.4, r: br * 0.85 },
     fire: { x: bx(br * 0.2), y: rs.y - sr - br * 1.3, r: br * 1.15 },
     pick: { x: W * 0.5 + side * W * 0.12, y: H * 0.86, r: br * 1.05 },
@@ -878,7 +896,7 @@ function drawHUD(H) {
     g.save(); g.translate(b.x + 14, b.y + 15); const sc = Math.min(1.1, 52 / (Wp.len + 20)); g.scale(sc, sc); if (Wp.dual) { g.save(); g.translate(3, 7); drawGun(g, Wp.dual); g.restore(); drawGun(g, Wp.dual); } else drawGun(g, k); g.restore();
     g.textAlign = 'right';
     if (act && H.reloading) { g.fillStyle = '#e8c36a'; g.font = 'bold 12px system-ui'; g.fillText('RELOADING', b.x + b.w - 8, b.y + 18); }
-    else { g.fillStyle = H.ammo[i] <= Math.ceil(Wp.mag * 0.2) ? '#ff6a5a' : '#fff'; g.font = 'bold 16px system-ui'; g.fillText(H.ammo[i], b.x + b.w - 30, b.y + 19); g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = 'bold 10px system-ui'; g.fillText('/' + Wp.mag, b.x + b.w - 8, b.y + 19); }
+    else { const rs = H.res ? H.res[i] : Infinity, out = H.ammo[i] <= 0 && rs <= 0; g.fillStyle = out ? '#ff4a3a' : H.ammo[i] <= Math.ceil(Wp.mag * 0.2) ? '#ff8a5a' : '#fff'; g.font = 'bold 16px system-ui'; g.fillText(out ? 'EMPTY' : H.ammo[i], b.x + b.w - 32, b.y + 19); g.fillStyle = rs <= 0 ? '#ff6a5a' : 'rgba(255,255,255,0.6)'; g.font = 'bold 10px system-ui'; g.fillText('|' + (rs === Infinity ? '∞' : rs), b.x + b.w - 8, b.y + 19); }
     g.fillStyle = act ? '#e8c36a' : 'rgba(236,231,218,0.65)'; g.font = 'bold 9px system-ui'; Wp.name = Wp.name;  g.fillText(Wp.name, b.x + b.w - 8, b.y + 33);
   }
   // top centre: timer + score
@@ -886,7 +904,8 @@ function drawHUD(H) {
   { const gg = g.createLinearGradient(0, 6, 0, 34); gg.addColorStop(0, 'rgba(30,34,40,0.88)'); gg.addColorStop(1, 'rgba(12,14,17,0.88)'); g.fillStyle = gg; g.beginPath(); g.moveTo(W / 2 - 100, 6); g.lineTo(W / 2 + 100, 6); g.lineTo(W / 2 + 88, 34); g.lineTo(W / 2 - 88, 34); g.closePath(); g.fill(); g.strokeStyle = 'rgba(214,166,72,0.5)'; g.lineWidth = 1; g.stroke(); }
   g.font = 'bold 15px system-ui'; g.textAlign = 'center';
   const tl = Math.max(0, H.timeLeft), tm = Math.floor(tl / 60) + ':' + String(Math.floor(tl % 60)).padStart(2, '0');
-  if (H.teams) { g.fillStyle = TEAM_COL.r; g.fillText(H.ts[0], W / 2 - 58, 26); g.fillStyle = TEAM_COL.b; g.fillText(H.ts[1], W / 2 + 58, 26); g.fillStyle = '#fff'; g.fillText(tm, W / 2, 26); }
+  if (H.wave) { g.fillStyle = '#e8c36a'; g.fillText('WAVE ' + H.wave[0] + '   ·   ' + H.wave[1] + ' left', W / 2, 26); }
+  else if (H.teams) { g.fillStyle = TEAM_COL.r; g.fillText(H.ts[0], W / 2 - 58, 26); g.fillStyle = TEAM_COL.b; g.fillText(H.ts[1], W / 2 + 58, 26); g.fillStyle = '#fff'; g.fillText(tm, W / 2, 26); }
   else { g.fillStyle = '#fff'; g.fillText(tm + '   ★ ' + H.myScore, W / 2, 26); }
   // minimap
   g.globalAlpha = 0.75; g.drawImage(mm, mx, my); g.globalAlpha = 1;
@@ -917,7 +936,7 @@ function drawHUD(H) {
       { const kx = ox + s.dx * st.r, ky = oy + s.dy * st.r, kr = st.r * 0.42, kg = g.createRadialGradient(kx - kr * 0.3, ky - kr * 0.3, kr * 0.1, kx, ky, kr); kg.addColorStop(0, 'rgba(255,255,255,' + Math.min(0.95, op + 0.25).toFixed(2) + ')'); kg.addColorStop(1, 'rgba(170,185,210,' + Math.min(0.8, op).toFixed(2) + ')'); g.fillStyle = kg; g.beginPath(); g.arc(kx, ky, kr, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1.5; g.stroke(); }
     }
     if (R.opt.fireMode === 'button') btn(g, L.fire, 'FIRE', H.firing);
-    btn(g, L.nade, '💣', false, String(H.nades));
+    { const cnt = H.nk === 'gas' ? H.gas : H.nk === 'mine' ? H.mines : H.nades; btn(g, L.nade, H.nk === 'gas' ? '☁' : H.nk === 'mine' ? '◉' : '💣', false, String(cnt)); if (H.gas || H.mines) btn(g, L.ntype, '⇄', false); }
     if (H.maxZoom > 1) btn(g, L.zoom, '🔍', H.zoomLv > 1, H.zoomLv + 'x');
     btn(g, L.reload, '↻', false);
     if (H.canPick) btn(g, L.pick, 'TAKE', true, WEAPONS[H.canPick].name);

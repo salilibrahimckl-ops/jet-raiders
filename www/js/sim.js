@@ -74,21 +74,30 @@ function fireLogic(p, inp, dt) {
     if (inp.fire && p.cool <= 0) { p.cool = W.rate; const m = muzzle(p); return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: 0 }; }
     return null;
   }
-  if (p.reloadT > 0) { p.reloadT -= dt; if (p.reloadT <= 0) { p.reloadT = 0; p.ammo[p.slot] = WEAPONS[p.inv[p.slot]].mag; } }
-  if (inp.reload && p.reloadT <= 0 && p.ammo[p.slot] < W.mag) p.reloadT = W.reload;
-  if (inp.nade && p.nades > 0 && p.nadeCool <= 0) {
+  if (!p.res) p.res = p.inv.map(k => WEAPONS[k].res);
+  if (p.reloadT > 0) { p.reloadT -= dt; if (p.reloadT <= 0) { p.reloadT = 0; const need = WEAPONS[p.inv[p.slot]].mag - p.ammo[p.slot], take = Math.min(need, p.res[p.slot]); p.ammo[p.slot] += take; p.res[p.slot] -= take; } }
+  if (inp.reload && p.reloadT <= 0 && p.ammo[p.slot] < W.mag && p.res[p.slot] > 0) p.reloadT = W.reload;
+  // completely out of ammo: switch to the other gun (or the pistol) automatically
+  if (!W.melee && p.ammo[p.slot] <= 0 && p.res[p.slot] <= 0 && p.reloadT <= 0) {
+    const o = p.slot === 0 ? 1 : 0;
+    if (p.ammo[o] > 0 || p.res[o] > 0) { p.slot = o; p.cool = Math.max(p.cool, 0.25); return null; }
+    p.inv[p.slot] = 'pistol'; p.ammo[p.slot] = WEAPONS.pistol.mag; p.res[p.slot] = Infinity; p.cool = 0.3; return null;
+  }
+  if (inp.ncycle) { const order = ['frag', 'gas', 'mine'], have = { frag: p.nades, gas: p.gas || 0, mine: p.mines || 0 }; let i = order.indexOf(p.nk || 'frag'); for (let k = 0; k < 3; k++) { i = (i + 1) % 3; if (have[order[i]] > 0) break; } p.nk = order[i]; }
+  const nk = p.nk || 'frag', ncount = nk === 'gas' ? (p.gas || 0) : nk === 'mine' ? (p.mines || 0) : p.nades;
+  if (inp.nade && ncount > 0 && p.nadeCool <= 0) {
     p.nadeCool = 0.8; const m = muzzle(p);
-    return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: 'nade', s: 0 };
+    return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: 'nade', s: 0, k: nk };
   }
   if (inp.fire && p.cool <= 0 && p.reloadT <= 0) {
     if (p.ammo[p.slot] > 0) {
       p.ammo[p.slot]--; p.cool = W.rate;
-      if (p.ammo[p.slot] === 0) p.reloadT = W.reload;
+      if (p.ammo[p.slot] === 0 && p.res[p.slot] > 0) p.reloadT = W.reload;
       const m = muzzle(p);
       const mv = Math.min(1, Math.hypot(p.vx, p.vy) / 220) + (p.bloom || 0);
       p.bloom = Math.min(1.2, (p.bloom || 0) + (W.bloom || 0.15));
       return { n: ++p.shotN, x: Math.round(m[2]), y: Math.round(m[3]), a: +p.ang.toFixed(3), w: key, s: (Math.random() * 1e9) | 0, c: p.cr ? 1 : 0, m: Math.round(Math.min(2, mv) * 10) / 10 };
-    } else if (p.reloadT <= 0) p.reloadT = W.reload;
+    } else if (p.reloadT <= 0 && p.res[p.slot] > 0) p.reloadT = W.reload;
   }
   return null;
 }
@@ -142,9 +151,10 @@ class Game {
     this.map = terrain(MAP_BY_ID[cfg.map] || MAPS[0]);
     this.mode = MODES[cfg.mode] || MODES.ffa;
     this.players = new Map();
-    this.projs = []; this.bullets = []; this.pickups = [];
+    this.projs = []; this.bullets = []; this.pickups = []; this.clouds = [];
     this.events = []; this.evId = 0; this.time = 0; this.left = cfg.time * 60;
-    this.phase = 'play'; this.ts = { r: 0, b: 0 }; this.nid = 1; this.result = null;
+    this.phase = 'play'; this.ts = { r: 0, b: 0 }; this.wave = 0; this.waveT = cfg.mode === 'waves' ? 2.5 : 0; this.botN = 0;
+    if (cfg.mode === 'waves') this.left = 1e9; this.nid = 1; this.result = null;
     this.onEvent = null; this.gid = (Math.random() * 1e9) | 0;
     let pid = 1;
     for (const p of this.map.pickups) this.pickups.push({ id: pid++, x: p[0], y: p[1], kind: 'w', w: PICKUP_POOL[(Math.random() * PICKUP_POOL.length) | 0], active: true, t: 0, fixed: true });
@@ -162,6 +172,9 @@ class Game {
       const ws = this.pickups.filter(k => k.kind === 'w');
       const a = ws[Math.floor(ws.length * 0.35)], b = a && ws.find(k => k !== a && Math.abs(k.x - (this.map.W - a.x)) < 40 && Math.abs(k.y - a.y) < 40);
       for (const k of [a, b || ws[Math.floor(ws.length * 0.7)]]) if (k) { k.kind = 'sh'; k.w = null; }
+      const rest = this.pickups.filter(k => k.kind === 'w');
+      const g1 = rest[Math.floor(rest.length * 0.15)], m1 = rest[Math.floor(rest.length * 0.55)], m2 = rest[Math.floor(rest.length * 0.85)];
+      if (g1) { g1.kind = 'gas'; g1.w = null; } if (m1) { m1.kind = 'mine'; m1.w = null; } if (m2 && m2 !== m1) { m2.kind = 'gas'; m2.w = null; }
     }
     this.pid = pid;
     if (cfg.mode === 'ctf') {
@@ -209,7 +222,7 @@ class Game {
     for (let k = 0; k < 120 && gHit(this.map, p.x, p.y, PW, PH); k++) p.y -= 2;
     p.hp = 100; p.fuel = 100; p.dead = false; p.prot = 1.6; p.nades = NADE.count;
     p.inv = ['pistol', START_POOL[(Math.random() * START_POOL.length) | 0], 'fists'];
-    p.slot = 1; p.ammo = [WEAPONS[p.inv[0]].mag, WEAPONS[p.inv[1]].mag, 1]; p.reloadT = 0; p.cool = 0.3; p.shield = 0; p.bloom = 0;
+    p.slot = 1; p.ammo = [WEAPONS[p.inv[0]].mag, WEAPONS[p.inv[1]].mag, 1]; p.res = p.inv.map(k => WEAPONS[k].res); p.gas = 0; p.mines = 0; p.nk = 'frag'; p.reloadT = 0; p.cool = 0.3; p.shield = 0; p.bloom = 0;
     p.spawnN++; p.ai = {};
     this.emit({ k: 'sp', id: p.id });
   }
@@ -217,9 +230,10 @@ class Game {
   applyShot(p, sh) {
     if (p.dead) return;
     if (sh.w === 'nade') {
-      if (p.nades <= 0) return; p.nades--;
-      const sp = 760;
-      this.projs.push({ id: this.nid++, type: 1, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * sp + p.vx * 0.4, vy: Math.sin(sh.a) * sp + p.vy * 0.3 - 120, t: NADE.fuse, owner: p.id, team: p.team });
+      const kind = sh.k === 'gas' || sh.k === 'mine' ? sh.k : 'frag';
+      if (kind === 'gas') { if (!(p.gas > 0)) return; p.gas--; } else if (kind === 'mine') { if (!(p.mines > 0)) return; p.mines--; } else { if (p.nades <= 0) return; p.nades--; }
+      const sp = kind === 'mine' ? 520 : 760;
+      this.projs.push({ id: this.nid++, type: kind === 'gas' ? 3 : kind === 'mine' ? 4 : 1, life: 90, x: sh.x, y: sh.y, vx: Math.cos(sh.a) * sp + p.vx * 0.4, vy: Math.sin(sh.a) * sp + p.vy * 0.3 - 120, t: NADE.fuse, owner: p.id, team: p.team });
       this.emit({ k: 'nt', id: p.id });
       return;
     }
@@ -283,7 +297,7 @@ class Game {
     const cw = v.inv[v.slot];
     if (cw && cw !== 'pistol') this.pickups.push({ id: this.pid++, x: Math.round(v.x + PW / 2), y: Math.round(v.y + PH - 20), kind: 'w', w: cw, active: true, t: 0, fixed: false, ttl: 20 });
     this.dropFlagOf(v);
-    if (this.mode.lives && v.d >= this.cfg.lives) v.elim = true;
+    if (this.mode.lives && (v.d >= this.cfg.lives || v.oneLife)) v.elim = true;
     this.emit({ k: 'k', a: aid, v: v.id, w: w, hs: hs ? 1 : 0, x: Math.round(v.x + PW / 2), y: Math.round(v.y + PH / 2), c: v.costume });
   }
 
@@ -325,7 +339,7 @@ class Game {
     else if (p.inv[other] === best.w && WEAPONS[best.w + '2']) { p.slot = other; p.inv[p.slot] = best.w + '2'; }
     else if (p.inv[other] === best.w || p.inv[other] === best.w + '2') p.slot = other;
     else if (cur !== best.w + '2') p.inv[p.slot] = best.w;
-    p.ammo[p.slot] = WEAPONS[p.inv[p.slot]].mag; p.reloadT = 0;
+    p.ammo[p.slot] = WEAPONS[p.inv[p.slot]].mag; if (!p.res) p.res = p.inv.map(k => WEAPONS[k].res); p.res[p.slot] = WEAPONS[p.inv[p.slot]].res; p.reloadT = 0;
     if (best.fixed) { best.active = false; best.t = 10; } else best.dead = true;
     this.emit({ k: 'pk', id: p.id, w: p.inv[p.slot] });
   }
@@ -370,6 +384,8 @@ class Game {
         if (!k.active || Math.hypot(k.x - cx, k.y - cy) >= 45) continue;
         if (k.kind === 'hp' && p.hp < 100) { p.hp = 100; k.active = false; k.t = 20; this.emit({ k: 'hp', id: p.id }); }
         else if (k.kind === 'sh' && p.shield < 150) { p.shield = 300; k.active = false; k.t = 22; this.emit({ k: 'hp', id: p.id }); }
+        else if (k.kind === 'gas' && (p.gas || 0) < 4) { p.gas = Math.min(4, (p.gas || 0) + 2); k.active = false; k.t = 18; this.emit({ k: 'hp', id: p.id }); }
+        else if (k.kind === 'mine' && (p.mines || 0) < 4) { p.mines = Math.min(4, (p.mines || 0) + 2); k.active = false; k.t = 18; this.emit({ k: 'hp', id: p.id }); }
       }
       if (p.y > this.map.H + 200) this.kill(p, p.id, 'fall', false);
       if (this.flags && !p.dead) this.flagLogic(p);
@@ -402,13 +418,44 @@ class Game {
         r.x += r.vx * dt; if (gHit(this.map, r.x - 4, r.y - 4, 8, 8)) { r.x -= r.vx * dt; r.b++; }
         r.y += r.vy * dt; if (gHit(this.map, r.x - 4, r.y - 4, 8, 8)) { r.y -= r.vy * dt; r.b++; }
         if (hitP || r.t <= 0 || r.b > 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, WEAPONS.gl.radius, WEAPONS.gl.dmg, r.owner, 'gl'); }
+      } else if (r.type === 4) {   // proximity mine: sticks where it lands, arms, triggers on enemies
+        r.life -= dt;
+        if (!r.stuck) {
+          r.vy += g * dt;
+          r.x += r.vx * dt; if (gHit(this.map, r.x - 4, r.y - 3, 8, 6)) { r.x -= r.vx * dt; r.stuck = 1; }
+          r.y += r.vy * dt; if (gHit(this.map, r.x - 4, r.y - 3, 8, 6)) { r.y -= r.vy * dt; r.stuck = 1; }
+          if (r.stuck) { r.vx = r.vy = 0; r.arm = 0.9; this.emit({ k: 'mp', x: Math.round(r.x), y: Math.round(r.y) }); }
+        } else {
+          r.arm -= dt;
+          if (r.arm <= 0) for (const p of targets) {
+            if (p.dead || p.id === r.owner || (this.mode.teams && p.team === r.team)) continue;
+            if (Math.hypot(p.x + PW / 2 - r.x, p.y + PH / 2 - r.y) < 48) { r.life = 0; break; }
+          }
+        }
+        if (r.life <= 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, 130, 110, r.owner, 'mine'); }
       } else {
         r.vy += g * dt;
         let touch = false;
         for (const p of targets) { if (p.dead || p.id === r.owner || (this.mode.teams && p.team === r.team)) continue; if (r.x > p.x - 3 && r.x < p.x + PW + 3 && r.y > p.y && r.y < p.y + PH) { touch = true; break; } }
         r.x += r.vx * dt; if (gHit(this.map, r.x - 5, r.y - 5, 10, 10)) { r.x -= r.vx * dt; r.vx *= -0.15; }
         r.y += r.vy * dt; if (gHit(this.map, r.x - 5, r.y - 5, 10, 10)) { r.y -= r.vy * dt; r.vy *= -0.1; r.vx *= 0.35; if (Math.abs(r.vy) < 40) r.vy = 0; }
-        if (touch || r.t <= 0) { this.projs.splice(i, 1); this.explode(r.x, r.y, NADE.radius, NADE.dmg, r.owner, 'nade'); }
+        if (touch || r.t <= 0) {
+          this.projs.splice(i, 1);
+          if (r.type === 3) { this.clouds.push({ id: this.nid++, x: r.x, y: r.y - 10, r: 115, t: 7, owner: r.owner, team: r.team }); this.emit({ k: 'gs', x: Math.round(r.x), y: Math.round(r.y) }); }
+          else this.explode(r.x, r.y, NADE.radius, NADE.dmg, r.owner, 'nade');
+        }
+      }
+    }
+    // poison gas clouds
+    for (let i = this.clouds.length - 1; i >= 0; i--) {
+      const c = this.clouds[i]; c.t -= dt; if (c.t <= 0) { this.clouds.splice(i, 1); continue; }
+      const o = this.players.get(c.owner);
+      for (const p of this.players.values()) {
+        if (p.dead || p.prot > 0) continue;
+        if (o && o !== p && this.mode.teams && o.team === p.team) continue;
+        if (Math.hypot(p.x + PW / 2 - c.x, p.y + PH / 2 - c.y) > c.r) continue;
+        p.gasAcc = (p.gasAcc || 0) + 30 * dt * (p.id === c.owner ? 0.5 : 1);
+        if (p.gasAcc >= 6) { const d = p.gasAcc; p.gasAcc = 0; this.hurt(p, d, c.owner, 'gas', false); }
       }
     }
     // pickups
@@ -418,7 +465,26 @@ class Game {
     }
     this.pickups = this.pickups.filter(k => !k.dead);
     if (this.flags) for (const t of ['r', 'b']) { const f = this.flags[t]; if (!f.home && !f.carrier) { f.dropT -= dt; if (f.dropT <= 0) this.returnFlag(t); } }
+    if (this.cfg.mode === 'waves') this.waveLogic(dt);
     this.checkEnd();
+  }
+
+  waveLogic(dt) {
+    const alive = [...this.players.values()].filter(p => p.bot && !p.elim).length;
+    if (alive > 0) return;
+    if (this.waveT <= 0) { this.waveT = this.wave === 0 ? 2.5 : 5; if (this.wave > 0) this.emit({ k: 'wc', n: this.wave }); }
+    this.waveT -= dt;
+    if (this.waveT > 0) return;
+    // clear the fallen and send the next wave
+    for (const [id, p] of this.players) if (p.bot) this.players.delete(id);
+    this.wave++;
+    const n = Math.min(12, 1 + this.wave), skill = this.wave < 3 ? 0 : this.wave < 6 ? 1 : 2;
+    const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+    for (let i = 0; i < n; i++) {
+      const b = this.addPlayer(300 + (this.botN++), { name: names[i % names.length], costume: randomCostume(), color: SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0], team: 'b', bot: true, skill });
+      b.oneLife = true; b.respawnT = 0.2 + i * 0.35;
+    }
+    this.emit({ k: 'wv', n: this.wave, c: n });
   }
 
   returnFlag(t) { const f = this.flags[t]; f.home = true; f.carrier = 0; f.x = f.bx; f.y = f.by; this.emit({ k: 'f', e: 'ret', t }); }
@@ -444,6 +510,11 @@ class Game {
     if (c.mode === 'ffa') over = over || ps.some(p => p.k >= c.limit);
     if (c.mode === 'tdm' || c.mode === 'ctf') over = over || this.ts.r >= c.limit || this.ts.b >= c.limit;
     if (c.mode === 'surv' && ps.length >= 2) over = over || ps.filter(p => !p.elim).length <= 1;
+    if (c.mode === 'waves') {
+      const humans = ps.filter(p => !p.bot);
+      if (humans.length && humans.every(p => p.elim)) { this.phase = 'end'; this.result = { text: 'Survived ' + Math.max(0, this.wave - 1) + ' wave' + (this.wave - 1 === 1 ? '' : 's'), waves: Math.max(0, this.wave - 1), team: '' }; this.emit({ k: 'end' }); }
+      return;
+    }
     if (c.mode === 'tsurv') {
       const alive = new Set(ps.filter(p => !p.elim).map(p => p.team));
       const teams = new Set(ps.map(p => p.team));
@@ -494,7 +565,8 @@ class Game {
         else if (ai.role === 1 || !ai.los) ai.goal = [ef.x, ef.y - 30];
       }
       if (!ai.goal) {
-        const tier = Math.max(WEAPONS[p.inv[0]].tier, WEAPONS[p.inv[1]].tier);
+        const dry = p.res && (p.ammo[1] + (p.res[1] === Infinity ? 999 : p.res[1])) < 8;
+        const tier = dry ? 1 : Math.max(WEAPONS[p.inv[0]].tier, WEAPONS[p.inv[1]].tier);
         let pk = null, pd = p.hp < 45 ? 700 : (tier < 4 ? 520 : 0);
         for (const k of this.pickups) {
           if (!k.active) continue;
@@ -563,13 +635,15 @@ class Game {
     const r = Math.round, WI = (k) => WEAPON_KEYS.indexOf(k);
     const s = { t: 's', gid: this.gid, gt: Math.round(this.time * 10) / 10, ph: this.phase, tl: Math.max(0, r(this.left)), ts: [this.ts.r, this.ts.b], cfg: this.cfg, you: forId };
     s.p = [];
-    for (const p of this.players.values()) s.p.push([p.id, r(p.x), r(p.y), r(p.vx), r(p.vy), +p.ang.toFixed(2), p.jet ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, p.slot, WI(p.inv[0]), WI(p.inv[1]), p.prot > 0 ? 1 : 0, p.spawnN, p.nades, p.cr ? 1 : 0, Math.ceil(p.shield || 0), p.face || 1]);
+    for (const p of this.players.values()) s.p.push([p.id, r(p.x), r(p.y), r(p.vx), r(p.vy), +p.ang.toFixed(2), p.jet ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, p.slot, WI(p.inv[0]), WI(p.inv[1]), p.prot > 0 ? 1 : 0, p.spawnN, p.nades, p.cr ? 1 : 0, Math.ceil(p.shield || 0), p.face || 1, p.gas || 0, p.mines || 0]);
     if (full) s.info = [...this.players.values()].map(p => [p.id, p.name, p.costume, p.color, p.team, p.bot ? 1 : 0, p.k, p.d, p.cap, p.elim ? 1 : 0, p.dead ? Math.ceil(p.respawnT) : 0]);
-    s.pr = this.projs.map(q => [q.id, q.type, r(q.x), r(q.y), r(q.vx), r(q.vy)]);
-    s.pu = this.pickups.map(k => [k.id, k.x, k.y, k.kind === 'hp' ? -1 : k.kind === 'sh' ? -2 : WI(k.w), k.active ? 1 : 0]);
+    s.pr = this.projs.map(q => [q.id, q.type, r(q.x), r(q.y), r(q.vx), r(q.vy), q.type === 4 ? (q.stuck && q.arm <= 0 ? 2 : q.stuck ? 1 : 0) : 0, q.team || '']);
+    s.cl = this.clouds.map(c => [r(c.x), r(c.y), c.r, +c.t.toFixed(1)]);
+    s.pu = this.pickups.map(k => [k.id, k.x, k.y, k.kind === 'hp' ? -1 : k.kind === 'sh' ? -2 : k.kind === 'gas' ? -3 : k.kind === 'mine' ? -4 : WI(k.w), k.active ? 1 : 0]);
     if (this.flags) s.fl = ['r', 'b'].map(t => { const f = this.flags[t]; return [r(f.x), r(f.y), f.home ? 1 : 0, f.carrier]; });
     s.ev = this.events;
     if (this.result) s.res = this.result;
+    if (this.cfg.mode === 'waves') s.wv = [this.wave, [...this.players.values()].filter(p => p.bot && !p.elim).length, Math.max(0, Math.ceil(this.waveT))];
     return s;
   }
 }
