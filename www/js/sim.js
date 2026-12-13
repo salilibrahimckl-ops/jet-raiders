@@ -7,26 +7,30 @@ function overlapsSolid(solids, x, y, w, h) {
   return null;
 }
 
-function stepBody(p, inp, dt, map) {
-  const g = 1250 * map.grav, jetA = g * 2.0;
+// movement styles: 'classic' = quick rocket-boot bursts, hover, snappy walking; 'smooth' = slow with heavy inertia
+const MOVE = {
+  classic: { g: 1700, jet: 2.35, walk: 255, cr: 120, accG: 4200, accA: 2600, decG: 4200, decA: 900, rampUp: 12, rampDn: 14, drain: 40, regenG: 85, regenA: 0, up: 520, fall: 860, drag: 0.15, airVx: 0.05, fallBrake: 6 },
+  smooth:  { g: 1250, jet: 2.0,  walk: 200, cr: 95,  accG: 620,  accA: 380,  decG: 850,  decA: 140, rampUp: 2.4, rampDn: 3.2, drain: 22, regenG: 40, regenA: 4, up: 330, fall: 600, drag: 0.9, airVx: 0.25, fallBrake: 2.2 },
+};
+function stepBody(p, inp, dt, map, cfg) {
+  const M = MOVE[(cfg && cfg.move) || 'classic'] || MOVE.classic;
+  const g = M.g * map.grav, jetA = g * M.jet;
   p.cr = !!(inp.cr && p.onGround);
-  const wt = p.inv ? ((WEAPONS[p.inv[p.slot]] || {}).wt || 1) : 1;   // heavier guns = slower soldier
-  const target = clamp(inp.mx, -1, 1) * (p.cr ? 95 : 200) * wt * (inp.fire ? 0.8 : 1) * (p.shield > 0 ? 0.9 : 1);
-  // inertia: speed builds up gradually and the soldier glides to a stop (more drift in the air)
+  const wt = p.inv ? ((WEAPONS[p.inv[p.slot]] || {}).wt || 1) : 1;
+  const target = clamp(inp.mx, -1, 1) * (p.cr ? M.cr : M.walk) * wt * (inp.fire ? 0.85 : 1) * (p.shield > 0 ? 0.9 : 1);
   const pushing = Math.abs(target) > 1, reversing = pushing && Math.sign(target) !== Math.sign(p.vx) && Math.abs(p.vx) > 5;
-  const acc = p.onGround ? (reversing ? 1100 : pushing ? 620 : 850) : (reversing ? 520 : pushing ? 380 : 140);
+  const acc = p.onGround ? (pushing ? (reversing ? M.decG : M.accG) : M.decG) : (pushing ? (reversing ? M.accA : M.accA) : M.decA);
   p.vx = approach(p.vx, target, acc * dt);
-  const want = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
-  p.th = approach(p.th || 0, want, (want > (p.th || 0) ? 2.4 : 3.2) * dt);              // thrust builds up / fades smoothly
+  const want = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0;
+  p.th = approach(p.th || 0, want, (want > (p.th || 0) ? M.rampUp : M.rampDn) * dt);
   const jt = p.th; p.jet = jt > 0.08;
-  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 22 * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - 2.2 * jt * dt); }
-  else p.fuel = Math.min(100, p.fuel + (p.onGround ? 40 : 4) * dt);
+  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - M.drain * jt * dt); if (p.vy > 0) p.vy *= Math.max(0, 1 - M.fallBrake * jt * dt); }
+  else p.fuel = Math.min(100, p.fuel + (p.onGround ? M.regenG : M.regenA) * dt);
   p.vy += g * dt;
-  p.vy *= (1 - 0.9 * dt);                                                                   // air drag = floaty, controllable
-  if (!p.onGround) p.vx *= (1 - 0.25 * dt);
-  if (p.vy < -330) p.vy = approach(p.vy, -330, 1800 * dt);
-  if (p.vy > 600) p.vy = 600;
-  p.vx = clamp(p.vx, -1100, 1100); p.vy = clamp(p.vy, -1100, 1100);
+  p.vy *= (1 - M.drag * dt);
+  if (!p.onGround) p.vx *= (1 - M.airVx * dt);
+  if (p.vy < -M.up) p.vy = approach(p.vy, -M.up, 3000 * dt);
+  if (p.vy > M.fall) p.vy = M.fall;
   const S = map.solids;
   // horizontal
   p.x += p.vx * dt;
@@ -352,7 +356,7 @@ class Game {
       else if (p.id === localId && localInp) inp = localInp;
       if (inp && this.time < 3) inp = { mx: 0, jet: false, fire: false, cr: false, swap: false, nade: false, reload: false, pick: false };
       if (inp) {
-        stepBody(p, inp, dt, this.map);
+        stepBody(p, inp, dt, this.map, this.cfg);
         const sh = fireLogic(p, inp, dt);
         if (sh) this.applyShot(p, sh);
         if (inp.pick || p.wantPick) { p.wantPick = false; this.doPick(p); }
@@ -376,7 +380,7 @@ class Game {
         return;
       }
       if (this.onFx) this.onFx(t, x, y);
-      if (t === 'p') this.hurt(v, b.dmg * (hs ? 1.5 : 1), b.owner, b.w, hs);
+      if (t === 'p') this.hurt(v, b.dmg * (hs ? ((WEAPONS[b.w] || {}).zoom ? 3 : 1.5) : 1), b.owner, b.w, hs);
     });
     // projectiles
     const g = 1250 * this.map.grav;

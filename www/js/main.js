@@ -5,7 +5,7 @@ const now = () => performance.now() / 1000;
 
 const S = {
   prof: Object.assign({ name: 'Raider' + ((Math.random() * 900 + 100) | 0), costume: 0, color: SUIT_COLORS[0] }, JSON.parse(localStorage.getItem('jr_prof') || '{}')),
-  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 5, skill: 1, speed: 0.75 }, JSON.parse(localStorage.getItem('jr_cfg') || '{}')),
+  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 5, skill: 1, speed: 0.88, move: 'classic' }, JSON.parse(localStorage.getItem('jr_cfg') || '{}')),
   net: localStorage.getItem('jr_net') || 'p2p',
   role: null,          // 'local' | 'host' | 'client'
   game: null, myId: 1, roster: new Map(), code: '',
@@ -76,7 +76,6 @@ const SCHEMA = {
     ['stickType', 'Joystick position', [['float', 'Follows thumb'], ['fixed', 'Fixed']]],
     ['fireMode', 'Shooting', [['auto', 'Push aim stick'], ['button', 'Fire button']]],
     ['fireAt', 'Shoot when aim stick is pushed', 'range', 0.25, 0.9, 0.05, v => Math.round(v * 100) + '%'],
-    ['aimLine', 'Aim line (shows where shots go)', 'toggle'],
     ['aimSmooth', 'Aim smoothing (steadier aim)', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['aimAssist', 'Aim assist', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['lefty', 'Left-handed (swap sticks)', 'toggle'],
@@ -134,6 +133,7 @@ function refreshSetup() {
   opt('#o_lives', [1, 2, 3, 5, 10], c.lives, v => v + (v == 1 ? ' life' : ' lives'));
   opt('#o_bots', [0, 1, 2, 3, 4, 5, 6, 7, 9, 11], c.bots, v => v ? v + ' bots' : 'No bots');
   opt('#o_skill', [0, 1, 2], c.skill, v => ['Easy', 'Normal', 'Hard'][v]);
+  opt('#o_move', ['classic', 'smooth'], c.move || 'classic', v => v === 'classic' ? 'Classic (quick boots, hover)' : 'Smooth (slow, heavy inertia)');
   opt('#o_speed', [0.65, 0.75, 0.88, 1], c.speed || 0.75, v => ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' })[v]);
   $('#r_net').style.display = S.setupFor === 'host' ? '' : 'none';
   document.querySelectorAll('#netseg .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net));
@@ -141,7 +141,7 @@ function refreshSetup() {
   $('#setuptitle').textContent = S.setupFor === 'local' ? 'Play vs Bots' : 'Online Match Settings';
 }
 function readSetup() {
-  S.cfg.time = +$('#o_time').value; S.cfg.limit = +$('#o_limit').value; S.cfg.lives = +$('#o_lives').value; S.cfg.bots = +$('#o_bots').value; S.cfg.skill = +$('#o_skill').value; S.cfg.speed = +$('#o_speed').value;
+  S.cfg.time = +$('#o_time').value; S.cfg.limit = +$('#o_limit').value; S.cfg.lives = +$('#o_lives').value; S.cfg.bots = +$('#o_bots').value; S.cfg.skill = +$('#o_skill').value; S.cfg.speed = +$('#o_speed').value; S.cfg.move = $('#o_move').value;
   localStorage.setItem('jr_cfg', JSON.stringify(S.cfg)); localStorage.setItem('jr_net', S.net);
 }
 
@@ -362,7 +362,7 @@ function clientTick(dt, inp) {
   if (S.lastSnap && S.lastSnap.gt < 3) inp = { mx: 0, jet: false, fire: false, cr: false, swap: false, nade: false, reload: false, pick: false, ang: inp.ang };
   const sp = (S.cfg && S.cfg.speed) || 0.75;
   if (!me.dead) {
-    stepBody(me, inp, dt * sp, S.cmap);
+    stepBody(me, inp, dt * sp, S.cmap, S.cfg);
     const sh = fireLogic(me, inp, dt * sp);
     if (sh) {
       S.shots.push(Object.assign({ at: now() }, sh));
@@ -627,7 +627,7 @@ function renderLobby() {
   const ro = host ? [...S.roster.values()].map(r => [r.id, r.name, r.costume, r.color, r.team]) : S.lobbyRo;
   const c = S.cfg, M = MODES[c.mode];
   $('#lnet').textContent = (Net.kind === 'relay' || (!host && S.net === 'relay')) ? 'Cloud server' : 'Phone host (direct)';
-  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + c.bots + ' bots · ' + ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' }[c.speed || 0.75]) + ' speed';
+  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + (c.move === 'smooth' ? 'Smooth' : 'Classic') + ' · ' + c.bots + ' bots · ' + ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' }[c.speed || 0.75]) + ' speed';
   $('#lplayers').innerHTML = ro.map(r => '<li><span class="dot" style="background:' + (M.teams ? TEAM_COL[r[4]] : r[3]) + '"></span>' + esc(r[1]) + (r[0] === S.myId ? ' <small>(you)</small>' : '') + (r[0] === 1 ? ' <small>HOST</small>' : '') + '</li>').join('');
   $('#lstart').style.display = host ? '' : 'none'; $('#ledit').style.display = host ? '' : 'none';
   $('#lteam').style.display = M.teams ? '' : 'none';
@@ -690,7 +690,7 @@ function buildView() {
   }
   if (V.teams) for (const p of V.players) p.suit = TEAM_COL[p.team];
   const self = mySelf(), meV = V.players.find(p => p.id === S.myId);
-  if (SET.aimLine && self && meV && !meV.dead && S.phase === 'play') {
+  if (false && self && meV) {
     const W = WEAPONS[self.inv[self.slot]];
     if (W && !W.flame && !W.melee) { const mv = Math.min(1, Math.hypot(self.vx, self.vy) / 220) + (self.bloom || 0); V.aim = { x: meV.x + PW / 2, y: meV.y + (meV.cr ? 29 : 21), a: self.ang, len: Math.min(W.range * 0.85, 520 + (curZoom() - 1) * 160), spread: Math.max(W.spread, 0.004) * (self.cr ? 0.5 : 1) * (0.5 + 0.9 * Math.min(2, mv)) }; }
   }
