@@ -1,0 +1,7 @@
+{
+  "appId": "com.salil.jetraiders",
+  "appName": "Jet Raiders",
+  "webDir": "www",
+  "android": { "allowMixedContent": true, "backgroundColor": "#0b0f1c" },
+  "plugins": { "StatusBar": { "overlaysWebView": true } }
+}

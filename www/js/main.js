@@ -1,0 +1,601 @@
+// Jet Raiders — app: menus, input, game loop, host/client glue
+'use strict';
+const $ = (s) => document.querySelector(s);
+const now = () => performance.now() / 1000;
+
+const S = {
+  prof: Object.assign({ name: 'Raider' + ((Math.random() * 900 + 100) | 0), costume: 0, color: SUIT_COLORS[0] }, JSON.parse(localStorage.getItem('jr_prof') || '{}')),
+  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 5, skill: 1 }, JSON.parse(localStorage.getItem('jr_cfg') || '{}')),
+  net: localStorage.getItem('jr_net') || 'p2p',
+  role: null,          // 'local' | 'host' | 'client'
+  game: null, myId: 1, roster: new Map(), code: '',
+  phase: 'menu', paused: false, setupFor: 'local',
+  feed: [], toast: '', toastT: 0, toastCol: '',
+  // client side
+  me: null, buf: [], info: new Map(), cBullets: [], cmap: null, gid: 0, off: null, offs: [], lastSnap: null, shots: [], pickN: 0, sendT: 0, joined: false,
+  lobbyRo: [], helloTimer: 0, deathAt: 0, killer: 0, view: null, tickN: 0,
+};
+SND.on = localStorage.getItem('jr_snd') !== '0';
+R.lowFx = localStorage.getItem('jr_low') === '1';
+
+// ---------------- screens ----------------
+function show(id) {
+  document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === id));
+  document.body.classList.toggle('ingame', id === 'none');
+}
+function status(el, txt, err) { const e = $(el); e.textContent = txt || ''; e.classList.toggle('err', !!err); }
+
+function buildMenus() {
+  // costumes & colours
+  const sw = $('#swatches'); sw.innerHTML = '';
+  SUIT_COLORS.forEach(c => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.onclick = () => { S.prof.color = c; markSw(); }; sw.appendChild(b); });
+  // modes
+  const mb = $('#modes'); mb.innerHTML = '';
+  for (const k in MODES) { const b = document.createElement('button'); b.className = 'seg'; b.dataset.k = k; b.textContent = MODES[k].name; b.onclick = () => { S.cfg.mode = k; if (k === 'ctf' && S.cfg.limit > 7) S.cfg.limit = 3; if (k !== 'ctf' && S.cfg.limit < 10) S.cfg.limit = 20; refreshSetup(); }; mb.appendChild(b); }
+  const mp = $('#maps'); mp.innerHTML = '';
+  for (const m of MAPS) {
+    const b = document.createElement('button'); b.className = 'mapcard'; b.dataset.k = m.id;
+    const T = THEMES[m.theme]; b.style.background = 'linear-gradient(180deg,' + T.sky.join(',') + ')';
+    b.innerHTML = '<span class="ground" style="background:' + T.plat + ';border-top:4px solid ' + T.top + '"></span><b>' + m.name + '</b>' + (m.grav < 1 ? '<i>low gravity</i>' : '');
+    b.onclick = () => { S.cfg.map = m.id; refreshSetup(); }; mp.appendChild(b);
+  }
+}
+function markSw() { document.querySelectorAll('#swatches .sw').forEach((b, i) => b.classList.toggle('on', SUIT_COLORS[i] === S.prof.color)); }
+function saveProf() { S.prof.name = ($('#pname').value || 'Raider').slice(0, 14); localStorage.setItem('jr_prof', JSON.stringify(S.prof)); }
+
+function opt(sel, vals, cur, fmt) { const e = $(sel); e.innerHTML = vals.map(v => '<option value="' + v + '"' + (v == cur ? ' selected' : '') + '>' + fmt(v) + '</option>').join(''); }
+function refreshSetup() {
+  const c = S.cfg, M = MODES[c.mode];
+  document.querySelectorAll('#modes .seg').forEach(b => b.classList.toggle('on', b.dataset.k === c.mode));
+  document.querySelectorAll('#maps .mapcard').forEach(b => b.classList.toggle('on', b.dataset.k === c.map));
+  $('#modedesc').textContent = M.desc;
+  opt('#o_time', [3, 5, 8, 10, 15], c.time, v => v + ' min');
+  const lims = c.mode === 'ctf' ? [1, 3, 5, 7] : [10, 20, 30, 50, 100];
+  if (lims.indexOf(+c.limit) < 0) c.limit = lims[1];
+  opt('#o_limit', lims, c.limit, v => v + (c.mode === 'ctf' ? ' captures' : ' kills'));
+  $('#r_limit').style.display = M.lives ? 'none' : '';
+  $('#r_lives').style.display = M.lives ? '' : 'none';
+  opt('#o_lives', [1, 2, 3, 5, 10], c.lives, v => v + (v == 1 ? ' life' : ' lives'));
+  opt('#o_bots', [0, 1, 2, 3, 4, 5, 6, 7, 9, 11], c.bots, v => v ? v + ' bots' : 'No bots');
+  opt('#o_skill', [0, 1, 2], c.skill, v => ['Easy', 'Normal', 'Hard'][v]);
+  $('#r_net').style.display = S.setupFor === 'host' ? '' : 'none';
+  document.querySelectorAll('#netseg .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net));
+  $('#setupgo').textContent = S.setupFor === 'local' ? 'START MATCH' : S.setupFor === 'lobby' ? 'SAVE SETTINGS' : 'CREATE ROOM';
+  $('#setuptitle').textContent = S.setupFor === 'local' ? 'Play vs Bots' : 'Online Match Settings';
+}
+function readSetup() {
+  S.cfg.time = +$('#o_time').value; S.cfg.limit = +$('#o_limit').value; S.cfg.lives = +$('#o_lives').value; S.cfg.bots = +$('#o_bots').value; S.cfg.skill = +$('#o_skill').value;
+  localStorage.setItem('jr_cfg', JSON.stringify(S.cfg)); localStorage.setItem('jr_net', S.net);
+}
+
+function wireUI() {
+  $('#b_bots').onclick = () => { S.setupFor = 'local'; refreshSetup(); show('setup'); };
+  $('#b_host').onclick = () => { S.setupFor = 'host'; refreshSetup(); show('setup'); };
+  $('#b_join').onclick = () => { $('#jcode').value = ''; status('#jstatus', ''); document.querySelectorAll('#jnet .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net)); show('join'); };
+  $('#b_custom').onclick = () => { $('#pname').value = S.prof.name; markSw(); show('custom'); };
+  $('#b_settings').onclick = () => { $('#relay').value = localStorage.getItem('jr_relay') || ''; $('#snd').checked = SND.on; $('#low').checked = R.lowFx; show('settings'); };
+  document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (S.setupFor === 'lobby' && b.closest('#setup')) { show('lobby'); return; } show('menu'); });
+  $('#c_prev').onclick = () => { S.prof.costume = (S.prof.costume + COSTUMES.length - 1) % COSTUMES.length; };
+  $('#c_next').onclick = () => { S.prof.costume = (S.prof.costume + 1) % COSTUMES.length; };
+  $('#c_save').onclick = () => { saveProf(); show('menu'); };
+  $('#s_save').onclick = () => {
+    localStorage.setItem('jr_relay', $('#relay').value.trim()); SND.on = $('#snd').checked; localStorage.setItem('jr_snd', SND.on ? '1' : '0');
+    R.lowFx = $('#low').checked; localStorage.setItem('jr_low', R.lowFx ? '1' : '0'); resizeRender(); show('menu');
+  };
+  document.querySelectorAll('#netseg .seg').forEach(b => b.onclick = () => { S.net = b.dataset.k; refreshSetup(); });
+  document.querySelectorAll('#jnet .seg').forEach(b => b.onclick = () => { S.net = b.dataset.k; document.querySelectorAll('#jnet .seg').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#setupgo').onclick = () => {
+    readSetup();
+    if (S.setupFor === 'local') startLocal();
+    else if (S.setupFor === 'lobby') { show('lobby'); renderLobby(); }
+    else startHosting();
+  };
+  $('#jgo').onclick = joinRoom;
+  $('#lstart').onclick = () => hostStartMatch();
+  $('#ledit').onclick = () => { S.setupFor = 'lobby'; refreshSetup(); show('setup'); };
+  $('#lleave').onclick = leaveToMenu;
+  $('#lteam').onclick = () => { if (S.role === 'client') Net.send({ t: 'team' }); else { const r = S.roster.get(S.myId); if (r) r.team = r.team === 'r' ? 'b' : 'r'; renderLobby(); } };
+  $('#lcopy').onclick = () => { try { navigator.clipboard.writeText(S.code); status('#lstatus', 'Code copied — send it to your friends'); } catch (e) {} };
+  $('#p_resume').onclick = () => { S.paused = false; show('none'); };
+  $('#p_leave').onclick = leaveToMenu;
+  $('#e_again').onclick = () => { if (S.role === 'local') startLocal(); else if (S.role === 'host') hostStartMatch(); };
+  $('#e_lobby').onclick = () => { if (S.role === 'host') { S.game = null; S.phase = 'lobby'; show('lobby'); renderLobby(); } };
+  $('#e_menu').onclick = leaveToMenu;
+  $('#board').onclick = () => { $('#board').classList.remove('on'); };
+}
+
+// ---------------- local / host ----------------
+const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newCode() { let s = ''; for (let i = 0; i < 4; i++) s += CODE_CH[(Math.random() * CODE_CH.length) | 0]; return s; }
+
+function makeGame(humans) {
+  const c = Object.assign({}, S.cfg), M = MODES[c.mode], g = new Game(c);
+  const teamCount = { r: 0, b: 0 };
+  const list = [...humans];
+  for (const h of list) {
+    let team = '';
+    if (M.teams) { team = h.team && (teamCount[h.team] <= teamCount[h.team === 'r' ? 'b' : 'r']) ? h.team : (teamCount.r <= teamCount.b ? 'r' : 'b'); teamCount[team]++; }
+    g.addPlayer(h.id, { name: h.name, costume: h.costume, color: h.color, team });
+  }
+  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+  for (let i = 0; i < Math.min(c.bots, 12 - list.length); i++) {
+    let team = ''; if (M.teams) { team = teamCount.r <= teamCount.b ? 'r' : 'b'; teamCount[team]++; }
+    g.addPlayer(100 + i, { name: names[i % names.length], costume: (Math.random() * COSTUMES.length) | 0, color: SUIT_COLORS[(Math.random() * SUIT_COLORS.length) | 0], team, bot: true, skill: c.skill });
+  }
+  g.onEvent = (e) => handleEvent(e, true);
+  return g;
+}
+
+function resetLocalFx() { R.parts.length = 0; S.feed = []; S.toast = ''; S.cBullets = []; S.paused = false; }
+
+function startLocal() {
+  Net.close(); S.role = 'local'; S.myId = 1; resetLocalFx();
+  S.game = makeGame([{ id: 1, name: S.prof.name, costume: S.prof.costume, color: S.prof.color, team: '' }]);
+  S.phase = 'play'; show('none');
+}
+
+function startHosting() {
+  S.role = 'host'; S.myId = 1; S.roster = new Map(); S.game = null; S.phase = 'lobby';
+  S.roster.set(1, { id: 1, name: S.prof.name, costume: S.prof.costume, color: S.prof.color, team: 'r' });
+  show('lobby'); status('#lstatus', S.net === 'p2p' ? 'Creating room…' : 'Connecting to cloud server… (a sleeping free server can take up to a minute)');
+  $('#lcode').textContent = '····';
+  Net.onJoin = (cid) => {};
+  Net.onLeave = (cid) => { const r = S.roster.get(cid); S.roster.delete(cid); if (S.game) S.game.removePlayer(cid); if (r) pushFeed(r.name + ' left'); renderLobby(); };
+  Net.onMsg = hostOnMsg;
+  Net.onClose = (why) => { if (S.role === 'host') { alertMsg(why || 'Connection lost'); leaveToMenu(); } };
+  const attempt = (n) => {
+    const code = newCode();
+    Net.host(S.net, code).then(() => { S.code = code; $('#lcode').textContent = code; status('#lstatus', 'Room ready. Share the code with friends.'); renderLobby(); })
+      .catch(e => { if (e.message === 'code-taken' && n < 4) attempt(n + 1); else { status('#lstatus', e.message, true); } });
+  };
+  attempt(0);
+  renderLobby();
+}
+
+function hostOnMsg(cid, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'hello') {
+    let r = S.roster.get(cid);
+    if (!r) {
+      const cnt = { r: 0, b: 0 }; for (const x of S.roster.values()) if (x.team) cnt[x.team]++;
+      r = { id: cid, team: cnt.r <= cnt.b ? 'r' : 'b' }; S.roster.set(cid, r);
+      r.name = String(m.name || 'Raider').slice(0, 14); r.costume = (m.costume | 0) % COSTUMES.length; r.color = SUIT_COLORS.indexOf(m.color) >= 0 ? m.color : SUIT_COLORS[0];
+      pushFeed(r.name + ' joined');
+      if (S.game && S.game.phase === 'play' && !S.game.players.has(cid)) {
+        const M = S.game.mode; let team = '';
+        if (M.teams) { const c = { r: 0, b: 0 }; for (const p of S.game.players.values()) c[p.team]++; team = c.r <= c.b ? 'r' : 'b'; }
+        S.game.addPlayer(cid, { name: r.name, costume: r.costume, color: r.color, team });
+      }
+      renderLobby();
+    }
+  } else if (m.t === 'in') { if (S.game) S.game.onInput(S.game.players.get(cid), m); }
+  else if (m.t === 'team') { const r = S.roster.get(cid); if (r && !S.game) { r.team = r.team === 'r' ? 'b' : 'r'; renderLobby(); } }
+  else if (m.t === 'bye') { Net.kick(cid); Net.onLeave(cid); }
+}
+
+function hostStartMatch() {
+  if (S.role !== 'host') return;
+  resetLocalFx();
+  S.game = makeGame([...S.roster.values()]);
+  S.phase = 'play'; show('none');
+}
+
+function hostSend() {
+  if (S.role !== 'host') return;
+  S.tickN++;
+  const g = S.game, tm = +now().toFixed(3);
+  if (!g) {
+    if (S.tickN % 10) return;
+    const ro = [...S.roster.values()].map(r => [r.id, r.name, r.costume, r.color, r.team]);
+    for (const cid of Net.conns.keys()) Net.sendTo(cid, { t: 's', ph: 'lobby', you: cid, cfg: S.cfg, ro, code: S.code, tm });
+    return;
+  }
+  if (S.tickN % 3) return;
+  const full = (S.tickN % 15) === 0;
+  for (const cid of Net.conns.keys()) {
+    const s = g.snapshot(cid, full || !S.roster.get(cid)?.gotInfo); s.tm = tm;
+    const r = S.roster.get(cid); if (r) r.gotInfo = true;
+    Net.sendTo(cid, s);
+  }
+}
+
+// ---------------- client ----------------
+function joinRoom() {
+  const code = $('#jcode').value.trim().toUpperCase();
+  if (code.length < 4) { status('#jstatus', 'Enter the 4-letter room code', true); return; }
+  localStorage.setItem('jr_net', S.net);
+  status('#jstatus', S.net === 'p2p' ? 'Connecting to ' + code + '…' : 'Connecting via cloud server… (may take up to a minute if it was asleep)');
+  $('#jgo').disabled = true;
+  S.role = 'client'; S.code = code; S.joined = false; S.gid = 0; S.buf = []; S.info = new Map(); S.offs = [];
+  Net.onMsg = (cid, m) => clientOnMsg(m);
+  Net.onClose = (why) => { if (S.role === 'client') { alertMsg(why || 'Disconnected'); leaveToMenu(); } };
+  Net.join(S.net, code).then(() => {
+    status('#jstatus', 'Connected! Waiting for host…');
+    const hello = () => Net.send({ t: 'hello', name: S.prof.name, costume: S.prof.costume, color: S.prof.color });
+    hello(); clearInterval(S.helloTimer); S.helloTimer = setInterval(() => { if (!S.joined) hello(); else clearInterval(S.helloTimer); }, 500);
+  }).catch(e => { status('#jstatus', e.message, true); S.role = null; }).finally(() => { $('#jgo').disabled = false; });
+}
+
+function newBody(id) {
+  return { id, x: 0, y: -999, vx: 0, vy: 0, ang: 0, face: 1, onGround: false, jet: false, fuel: 100, hp: 100, dead: true, inv: ['pistol', 'smg'], slot: 0, ammo: [12, 36], cool: 0, reloadT: 0, nades: 3, nadeCool: 0, shotN: 0, spawnN: -1, walk: 0, prot: 0 };
+}
+
+function clientOnMsg(m) {
+  if (!m || m.t !== 's') return;
+  const t = now();
+  if (!S.joined) { S.joined = true; S.myId = m.you; }
+  S.cfg = m.cfg || S.cfg;
+  if (m.ph === 'lobby') {
+    S.lobbyRo = m.ro || []; S.phase = 'lobby'; S.gid = 0;
+    if (!$('#lobby').classList.contains('on')) { show('lobby'); }
+    $('#lcode').textContent = m.code || S.code; renderLobby(); return;
+  }
+  if (m.gid !== S.gid) { // new match
+    S.gid = m.gid; S.cmap = MAP_BY_ID[m.cfg.map]; S.buf = []; S.offs = []; S.me = newBody(S.myId); S.shots = []; S.pickN = 0; resetLocalFx(); S.lastEv = 0;
+  }
+  // clock offset (min over recent)
+  const off = t - m.tm; S.offs.push([t, off]); while (S.offs.length && t - S.offs[0][0] > 3) S.offs.shift();
+  S.off = Math.min(...S.offs.map(o => o[1]));
+  m.pm = new Map(m.p.map(e => [e[0], e])); m.qm = new Map(m.pr.map(e => [e[0], e]));
+  if (!S.buf.length || m.tm > S.buf[S.buf.length - 1].tm) S.buf.push(m);
+  while (S.buf.length > 40) S.buf.shift();
+  S.lastSnap = m;
+  if (m.info) for (const i of m.info) S.info.set(i[0], { name: i[1], costume: i[2], color: i[3], team: i[4], bot: i[5], k: i[6], d: i[7], cap: i[8], elim: i[9], rs: i[10] });
+  // events
+  for (const e of m.ev) if (e.i > (S.lastEv || 0)) { S.lastEv = e.i; handleEvent(e, false); }
+  // my state
+  const me = S.me, pe = m.pm.get(S.myId);
+  if (pe) {
+    me.hp = pe[7]; me.prot = pe[12]; me.nades = pe[14];
+    if (pe[13] !== me.spawnN) {
+      me.spawnN = pe[13]; me.x = pe[1]; me.y = pe[2]; me.vx = 0; me.vy = 0; me.dead = !!pe[8];
+      me.inv = [WEAPON_KEYS[pe[10]], WEAPON_KEYS[pe[11]]]; me.slot = pe[9]; me.ammo = [WEAPONS[me.inv[0]].mag, WEAPONS[me.inv[1]].mag]; me.fuel = 100; me.reloadT = 0; me.cool = 0.3;
+    } else {
+      if (pe[8] && !me.dead) { me.dead = true; S.deathAt = t; }
+      for (let i = 0; i < 2; i++) { const k = WEAPON_KEYS[pe[10 + i]]; if (k !== me.inv[i]) { me.inv[i] = k; me.ammo[i] = WEAPONS[k].mag; me.slot = pe[9]; me.reloadT = 0; } }
+    }
+  }
+  if (m.ph === 'play' && S.phase !== 'play') { S.phase = 'play'; show('none'); }
+  if (m.ph === 'end' && S.phase !== 'end') { S.phase = 'end'; showEnd(m.res); }
+}
+
+function interpView(rt) {
+  const B = S.buf; if (!B.length) return null;
+  let a = B[B.length - 1], b = a;
+  for (let i = B.length - 1; i >= 0; i--) if (B[i].tm <= rt) { a = B[i]; b = B[Math.min(i + 1, B.length - 1)]; break; }
+  if (rt < B[0].tm) { a = b = B[0]; }
+  const k = b.tm > a.tm ? clamp((rt - a.tm) / (b.tm - a.tm), 0, 1) : 0;
+  const players = [];
+  for (const e of b.p) {
+    if (e[0] === S.myId) continue;
+    const o = a.pm.get(e[0]) || e, inf = S.info.get(e[0]) || { name: '?', costume: 0, color: '#888', team: '' };
+    const p = { id: e[0], x: lerp(o[1], e[1], k), y: lerp(o[2], e[2], k), vx: e[3], vy: e[4], ang: lerpAng(o[5], e[5], k), jet: !!e[6], hp: e[7], dead: !!e[8], slot: e[9], inv: [WEAPON_KEYS[e[10]], WEAPON_KEYS[e[11]]], prot: !!e[12],
+      name: inf.name, costume: inf.costume, color: inf.color, team: inf.team, onGround: Math.abs(e[4]) < 1 };
+    const prev = S.walkMap || (S.walkMap = new Map()); p.walk = (prev.get(p.id) || 0) + Math.abs(p.vx) / 28 / 60; prev.set(p.id, p.walk);
+    players.push(p);
+  }
+  const projs = b.pr.map(e => { const o = a.qm.get(e[0]) || e; return { type: e[1], x: lerp(o[2], e[2], k), y: lerp(o[3], e[3], k), vx: e[4], vy: e[5] }; });
+  return { players, projs };
+}
+
+function clientTick(dt, inp) {
+  const me = S.me; if (!me || S.phase !== 'play') return;
+  if (!me.dead) {
+    stepBody(me, inp, dt, S.cmap);
+    const sh = fireLogic(me, inp, dt);
+    if (sh) {
+      S.shots.push(Object.assign({ at: now() }, sh));
+      R.flashes.set(me.id, R.t);
+      if (sh.w === 'nade') sfxShot('nade');
+      else { sfxShot(sh.w); if (!WEAPONS[sh.w].rocket) for (const b of makeBullets(sh, me.id, myTeam(), false)) S.cBullets.push(b); }
+    }
+    if (inp.pick) S.pickN++;
+    if (inp.reload && me.reloadT > 0) sfxReload();
+  }
+  S.sendT++;
+  if (S.sendT % 2 === 0) {
+    const t = now(); S.shots = S.shots.filter(s => t - s.at < 0.6);
+    Net.send({ t: 'in', x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, vx: Math.round(me.vx), vy: Math.round(me.vy), a: +me.ang.toFixed(3), f: me.face, j: me.jet ? 1 : 0, sl: me.slot, sn: me.spawnN, fu: Math.round(me.fuel), pk: S.pickN,
+      sh: S.shots.map(s => ({ n: s.n, x: s.x, y: s.y, a: s.a, w: s.w, s: s.s })) });
+  }
+}
+function myTeam() { const i = S.info.get(S.myId); return i ? i.team : ''; }
+
+// ---------------- events / effects ----------------
+function nameOf(id) {
+  if (S.role === 'client') { const i = S.info.get(id); return i ? i.name : '?'; }
+  const p = S.game && S.game.players.get(id); return p ? p.name : (S.roster.get(id)?.name || '?');
+}
+function teamOf(id) { if (S.role === 'client') return S.info.get(id)?.team || ''; return S.game?.players.get(id)?.team || ''; }
+function myPos() { const V = S.view; if (!V) return [0, 0]; const m = V.players.find(p => p.id === S.myId) || V.focus; return m ? [m.x, m.y] : [R.cam.x, R.cam.y]; }
+function volAt(x, y) { const d = Math.hypot(x - R.cam.x, y - R.cam.y); return clamp(1.1 - d / 1400, 0, 1); }
+function pushFeed(text, mine) { S.feed.unshift({ text, t: 5, mine }); if (S.feed.length > 5) S.feed.pop(); }
+function toast(t, col) { S.toast = t; S.toastT = 2.5; S.toastCol = col; }
+
+function handleEvent(e, isHost) {
+  const me = S.myId;
+  switch (e.k) {
+    case 'b': {
+      R.flashes.set(e.o, R.t);
+      if (e.o !== me) { sfxShot(e.w, volAt(e.x, e.y) * 0.8); if (!isHost && !e.r) for (const b of makeBullets(e, e.o, teamOf(e.o), false)) S.cBullets.push(b); }
+      else if (isHost) sfxShot(e.w);
+      break;
+    }
+    case 'nt': if (e.id !== me) sfxShot('nade', 0.5); else if (isHost) sfxShot('nade'); break;
+    case 'x': fxExplosion(e.x, e.y, e.r); sfxBoom(volAt(e.x, e.y)); { const d = Math.hypot(e.x - R.cam.x, e.y - R.cam.y); if (d < 700) R.shake = Math.max(R.shake, 14 * (1 - d / 700)); } break;
+    case 'h':
+      fxSparks(e.x, e.y + 20, 6, '#ff5a3a', 220);
+      if (e.a === me && e.v !== me) { R.hitMark = 0.18; R.hitHs = e.hs; sfxHit(e.hs); }
+      if (e.v === me) { sfxHurt(); S.hurtT = 0.35; }
+      break;
+    case 'k': {
+      fxPoof(e.x, e.y, '#ddd');
+      const a = nameOf(e.a), v = nameOf(e.v), w = WEAPONS[e.w] ? WEAPONS[e.w].name : e.w === 'nade' ? 'Grenade' : '';
+      pushFeed(e.a === e.v ? v + (e.w === 'fall' ? ' fell off' : ' blew up') : a + ' ▸ ' + w + (e.hs ? ' ✦' : '') + ' ▸ ' + v, e.a === me || e.v === me);
+      if (e.v === me) { sfxDie(); S.deathAt = now(); S.killer = e.a; if (S.me) S.me.dead = true; }
+      if (e.a === me && e.v !== me) toast((e.hs ? 'HEADSHOT! ' : '') + 'You took down ' + v, '#ffd34a');
+      break;
+    }
+    case 'kb': if (!isHost && e.id === me && S.me && !S.me.dead) { S.me.vx += e.vx; S.me.vy += e.vy; } break;
+    case 'pk': case 'hp': if (e.id === me) sfxPick(); break;
+    case 'f': {
+      const tn = TEAM_NAME[e.t], col = TEAM_COL[e.t];
+      if (e.e === 'take') toast(nameOf(e.id) + ' took the ' + tn + ' flag!', col);
+      else if (e.e === 'cap') { toast(TEAM_NAME[e.t] + ' team captured a flag!', col); sfxFlag(); }
+      else if (e.e === 'ret') toast(tn + ' flag returned', col);
+      else if (e.e === 'drop') toast(tn + ' flag dropped', col);
+      break;
+    }
+    case 'end': if (isHost) setTimeout(() => showEnd(S.game.result), 900); break;
+  }
+}
+
+// ---------------- input ----------------
+const IN = { touch: 'ontouchstart' in window, keys: {}, mx: 0, my: 0, mdown: false, ls: { active: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }, rs: { active: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }, aim: 0, swap: false, nade: false, reload: false, pick: false, tid: new Map() };
+
+function inRect(x, y, b) { return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+function inCirc(x, y, b) { return Math.hypot(x - b.x, y - b.y) <= b.r * 1.15; }
+
+function touchStart(ev) {
+  if (!document.body.classList.contains('ingame')) return;
+  ev.preventDefault(); IN.touch = true; sndInit();
+  const L = hudLayout();
+  for (const t of ev.changedTouches) {
+    const x = t.clientX, y = t.clientY;
+    if (inRect(x, y, L.menu)) { openPause(); continue; }
+    if (inRect(x, y, L.board)) { toggleBoard(); continue; }
+    if (inRect(x, y, L.w0) || inRect(x, y, L.w1)) { const want = inRect(x, y, L.w1) ? 1 : 0; const p = mySelf(); if (p && p.slot !== want) IN.swap = true; continue; }
+    if (inCirc(x, y, L.nade)) { IN.nade = true; continue; }
+    if (inCirc(x, y, L.reload)) { IN.reload = true; continue; }
+    if (S.canPick && inCirc(x, y, L.pick)) { IN.pick = true; continue; }
+    const st = x < R.W * 0.45 ? 'ls' : 'rs', s = IN[st];
+    if (s.active) continue;
+    s.active = true; s.id = t.identifier; s.ox = x; s.oy = y; s.dx = 0; s.dy = 0;
+    if (st === 'rs') { const L2 = L.rstick; s.ox = clamp(x, L2.r, R.W - L2.r); s.oy = clamp(y, R.H * 0.3, R.H - L2.r * 0.7); }
+    else { s.ox = clamp(x, L.lstick.r * 0.8, R.W * 0.45); s.oy = clamp(y, R.H * 0.3, R.H - L.lstick.r * 0.7); }
+    IN.tid.set(t.identifier, st);
+    touchMoveOne(t);
+  }
+}
+function touchMoveOne(t) {
+  const st = IN.tid.get(t.identifier); if (!st) return;
+  const s = IN[st], L = hudLayout(), r = (st === 'ls' ? L.lstick : L.rstick).r;
+  let dx = (t.clientX - s.ox) / r, dy = (t.clientY - s.oy) / r; const m = Math.hypot(dx, dy);
+  if (m > 1) { dx /= m; dy /= m; }
+  s.dx = dx; s.dy = dy;
+  if (st === 'rs' && m > 0.2) IN.aim = Math.atan2(dy, dx);
+}
+function touchMove(ev) { if (!document.body.classList.contains('ingame')) return; ev.preventDefault(); for (const t of ev.changedTouches) touchMoveOne(t); }
+function touchEnd(ev) {
+  for (const t of ev.changedTouches) { const st = IN.tid.get(t.identifier); if (st) { const s = IN[st]; s.active = false; s.dx = 0; s.dy = 0; IN.tid.delete(t.identifier); } }
+}
+
+function readInput() {
+  const k = IN.keys; let mx = 0, jet = false, fire = false;
+  if (IN.touch) {
+    const l = IN.ls; if (Math.abs(l.dx) > 0.18) mx = clamp(l.dx * 1.7, -1, 1);
+    jet = l.dy < -0.38;
+    const r = IN.rs; fire = r.active && Math.hypot(r.dx, r.dy) > 0.62;
+  }
+  if (k.KeyA || k.ArrowLeft) mx = -1; if (k.KeyD || k.ArrowRight) mx = 1;
+  if (k.KeyW || k.Space || k.ArrowUp) jet = true;
+  if (!IN.touch) {
+    const p = mySelf();
+    if (p) { const [sx, sy] = worldToScreen(p.x + PW / 2, p.y + 21); IN.aim = Math.atan2(IN.my - sy, IN.mx - sx); }
+    fire = fire || IN.mdown;
+  }
+  const inp = { mx, jet, fire, swap: IN.swap, nade: IN.nade, reload: IN.reload, pick: IN.pick, ang: IN.aim };
+  IN.swap = IN.nade = IN.reload = IN.pick = false;
+  return inp;
+}
+
+function wireInput() {
+  const cv = $('#cv');
+  cv.addEventListener('touchstart', touchStart, { passive: false });
+  cv.addEventListener('touchmove', touchMove, { passive: false });
+  cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
+  cv.addEventListener('mousemove', (e) => { IN.mx = e.clientX; IN.my = e.clientY; if (!e.sourceCapabilities || !e.sourceCapabilities.firesTouchEvents) IN.touch = false; });
+  cv.addEventListener('mousedown', (e) => { if (IN.touch) return; sndInit(); const L = hudLayout(); if (inRect(e.clientX, e.clientY, L.menu)) return openPause(); if (inRect(e.clientX, e.clientY, L.board)) return toggleBoard(); if (inRect(e.clientX, e.clientY, L.w0) || inRect(e.clientX, e.clientY, L.w1)) { IN.swap = true; return; } IN.mdown = true; });
+  window.addEventListener('mouseup', () => IN.mdown = false);
+  cv.addEventListener('wheel', (e) => { IN.swap = true; e.preventDefault(); }, { passive: false });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    IN.keys[e.code] = true; sndInit();
+    if (!document.body.classList.contains('ingame')) { if (e.code === 'Escape' && $('#pause').classList.contains('on')) { S.paused = false; show('none'); } return; }
+    if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') IN.swap = e.code === 'KeyQ' || (mySelf() && mySelf().slot !== (e.code === 'Digit2' ? 1 : 0));
+    if (e.code === 'KeyG') IN.nade = true; if (e.code === 'KeyR') IN.reload = true; if (e.code === 'KeyE') IN.pick = true;
+    if (e.code === 'Tab') { e.preventDefault(); showBoard(true); }
+    if (e.code === 'Escape') openPause();
+    if (e.code === 'Space') e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => { IN.keys[e.code] = false; if (e.code === 'Tab') showBoard(false); });
+  window.addEventListener('blur', () => { IN.keys = {}; IN.mdown = false; });
+}
+
+function mySelf() {
+  if (S.role === 'client') return S.me;
+  return S.game ? S.game.players.get(S.myId) : null;
+}
+
+// ---------------- overlays ----------------
+function openPause() { if (S.role === 'local') S.paused = true; $('#pausehint').textContent = S.role === 'local' ? 'Game paused' : 'Online match keeps running'; show('pause'); }
+function toggleBoard() { showBoard(!$('#board').classList.contains('on')); }
+function boardRows() {
+  let rows;
+  if (S.role === 'client') rows = [...S.info.entries()].map(([id, i]) => ({ id, name: i.name, team: i.team, k: i.k, d: i.d, cap: i.cap, elim: i.elim, bot: i.bot }));
+  else rows = S.game ? [...S.game.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, k: p.k, d: p.d, cap: p.cap, elim: p.elim, bot: p.bot })) : [];
+  rows.sort((a, b) => (b.k + b.cap * 3) - (a.k + a.cap * 3) || a.d - b.d);
+  return rows;
+}
+function boardHTML() {
+  const c = S.role === 'client' ? S.cfg : S.game?.cfg || S.cfg, M = MODES[c.mode];
+  const rows = boardRows();
+  const hdr = '<tr><th>Raider</th><th>Kills</th><th>Deaths</th>' + (c.mode === 'ctf' ? '<th>Flags</th>' : '') + (M.lives ? '<th>Lives</th>' : '') + '</tr>';
+  return '<table>' + hdr + rows.map(r => '<tr class="' + (r.id === S.myId ? 'me' : '') + '"><td><span class="dot" style="background:' + (M.teams ? TEAM_COL[r.team] : '#ffd34a') + '"></span>' + esc(r.name) + (r.bot ? ' <small>BOT</small>' : '') + '</td><td>' + r.k + '</td><td>' + r.d + '</td>' + (c.mode === 'ctf' ? '<td>' + r.cap + '</td>' : '') + (M.lives ? '<td>' + (r.elim ? '✖' : Math.max(0, c.lives - r.d)) + '</td>' : '') + '</tr>').join('') + '</table>';
+}
+function showBoard(on) { const b = $('#board'); if (on) { b.querySelector('.inner').innerHTML = '<h3>' + MODES[(S.game?.cfg || S.cfg).mode].name + '</h3>' + boardHTML() + '<p class="hint">Tap anywhere to close</p>'; } b.classList.toggle('on', on); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function showEnd(res) {
+  S.phase = 'end';
+  $('#e_title').textContent = res ? res.text : 'Match over';
+  $('#e_title').style.color = res && res.team ? TEAM_COL[res.team] : '#ffd34a';
+  $('#e_table').innerHTML = boardHTML();
+  $('#e_again').style.display = S.role === 'client' ? 'none' : '';
+  $('#e_lobby').style.display = S.role === 'host' ? '' : 'none';
+  $('#e_wait').style.display = S.role === 'client' ? '' : 'none';
+  show('end');
+}
+
+function renderLobby() {
+  const host = S.role === 'host';
+  const ro = host ? [...S.roster.values()].map(r => [r.id, r.name, r.costume, r.color, r.team]) : S.lobbyRo;
+  const c = S.cfg, M = MODES[c.mode];
+  $('#lnet').textContent = (Net.kind === 'relay' || (!host && S.net === 'relay')) ? 'Cloud server' : 'Phone host (direct)';
+  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + c.bots + ' bots';
+  $('#lplayers').innerHTML = ro.map(r => '<li><span class="dot" style="background:' + (M.teams ? TEAM_COL[r[4]] : r[3]) + '"></span>' + esc(r[1]) + (r[0] === S.myId ? ' <small>(you)</small>' : '') + (r[0] === 1 ? ' <small>HOST</small>' : '') + '</li>').join('');
+  $('#lstart').style.display = host ? '' : 'none'; $('#ledit').style.display = host ? '' : 'none';
+  $('#lteam').style.display = M.teams ? '' : 'none';
+  $('#lwait').style.display = host ? 'none' : '';
+}
+
+function alertMsg(t) { const e = $('#alert'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 3500); }
+
+function leaveToMenu() {
+  if (S.role === 'client') Net.send({ t: 'bye' });
+  const r = S.role; S.role = null; Net.onClose = null; Net.close(); S.game = null; S.phase = 'menu'; S.paused = false; clearInterval(S.helloTimer);
+  resetLocalFx(); sfxJet(false); show('menu');
+}
+
+// ---------------- main loop ----------------
+let lastT = performance.now(), acc = 0;
+function frame(nowMs) {
+  requestAnimationFrame(frame);
+  let dt = (nowMs - lastT) / 1000; lastT = nowMs; if (dt > 0.1) dt = 0.1; if (dt <= 0) return;
+  const ingame = S.phase === 'play' || S.phase === 'end';
+  if (S.role === 'host' && !S.game) { acc += dt; while (acc >= TICK) { hostSend(); acc -= TICK; } drawMenuBg(dt); return; }
+  if (!ingame || !S.role) { drawMenuBg(dt); acc = 0; return; }
+  acc += dt; let first = true; let steps = 0;
+  while (acc >= TICK && steps < 6) {
+    const inp = first ? readInput() : Object.assign(readInput(), { swap: false, nade: false, reload: false, pick: false });
+    first = false; steps++; acc -= TICK;
+    if (S.role === 'client') clientTick(TICK, applyAim(inp));
+    else if (!S.paused) { const p = mySelf(); if (p) p.ang = inp.ang; const ip = applyAim(inp); if (ip.reload && p && !p.dead) sfxReload(); S.game.tick(TICK, S.myId, ip); hostSend(); }
+  }
+  if (S.role === 'client') stepBullets(S.cBullets, dt, S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxSparks(x, y, t === 'p' ? 5 : 4, t === 'p' ? '#ff5a3a' : '#ffe08a', 200));
+  renderGame(dt);
+}
+function applyAim(inp) { const p = mySelf(); if (p && !p.dead) { p.ang = inp.ang; } return inp; }
+
+function buildView() {
+  let V;
+  if (S.role === 'client') {
+    const rt = now() - (S.off || 0) - 0.1;
+    const iv = interpView(rt) || { players: [], projs: [] };
+    const m = S.lastSnap, inf = S.info.get(S.myId) || { name: S.prof.name, costume: S.prof.costume, color: S.prof.color, team: '' };
+    const me = Object.assign({}, S.me, { name: inf.name, costume: inf.costume, color: inf.color, team: inf.team });
+    const players = iv.players.concat(S.me ? [me] : []);
+    V = { map: S.cmap, players, me: S.myId, projs: iv.projs, bullets: S.cBullets, teams: MODES[S.cfg.mode].teams,
+      pickups: m ? m.pu.map(e => ({ id: e[0], x: e[1], y: e[2], kind: e[3] < 0 ? 'hp' : 'w', w: WEAPON_KEYS[e[3]], active: !!e[4] })) : [],
+      flags: m && m.fl ? m.fl : null, tl: m ? m.tl : 0, ts: m ? m.ts : [0, 0] };
+  } else {
+    const g = S.game;
+    V = { map: g.map, players: [...g.players.values()], me: S.myId, projs: g.projs, bullets: g.bullets, teams: g.mode.teams, pickups: g.pickups,
+      flags: g.flags ? ['r', 'b'].map(t => [g.flags[t].x, g.flags[t].y, g.flags[t].home, g.flags[t].carrier]) : null, tl: g.left, ts: [g.ts.r, g.ts.b] };
+  }
+  if (V.teams) for (const p of V.players) p.suit = TEAM_COL[p.team];
+  return V;
+}
+
+function renderGame(dt) {
+  const V = buildView(); S.view = V;
+  const me = V.players.find(p => p.id === S.myId);
+  const self = mySelf();
+  // camera
+  let focus = me && !me.dead ? me : null;
+  if (!focus) { const k = V.players.find(p => p.id === S.killer && !p.dead); focus = k || V.players.find(p => !p.dead) || me; }
+  V.focus = focus;
+  if (focus) {
+    const ax = focus === me ? Math.cos(me.ang) * 110 : 0, ay = focus === me ? Math.sin(me.ang) * 70 : 0;
+    const zoom = me && !me.dead && WEAPONS[me.inv[me.slot]]?.zoom ? WEAPONS[me.inv[me.slot]].zoom : 1;
+    camUpdate({ x: focus.x + PW / 2 + ax, y: focus.y + PH / 2 + ay }, dt, V.map, zoom);
+  }
+  drawWorld(V, dt);
+  sfxJet(me && !me.dead && me.jet);
+  // hud
+  S.feed.forEach(f => f.t -= dt); S.feed = S.feed.filter(f => f.t > 0);
+  if (S.toastT > 0) { S.toastT -= dt; if (S.toastT <= 0) S.toast = ''; }
+  let canPick = null;
+  if (me && !me.dead) { for (const k of V.pickups) if (k.active && k.kind === 'w' && Math.hypot(k.x - me.x - PW / 2, k.y - me.y - PH / 2) < 70 && me.inv.indexOf(k.w) < 0) { canPick = k.w; break; } }
+  S.canPick = canPick;
+  let msg = '';
+  const cfg = S.role === 'client' ? S.cfg : S.game.cfg, M = MODES[cfg.mode];
+  if (S.phase === 'end') msg = '';
+  else if (me && me.dead) {
+    let elim = false, rs = 3;
+    if (S.role === 'client') { const i = S.info.get(S.myId); elim = i && i.elim; rs = Math.max(0, Math.ceil(3 - (now() - S.deathAt))); }
+    else { const p = S.game.players.get(S.myId); elim = p.elim; rs = Math.ceil(Math.max(0, p.respawnT)); }
+    msg = elim ? 'Eliminated — spectating' : (me.spawnN === 0 || me.spawnN === -1 ? 'Get ready…' : 'Respawning in ' + Math.max(1, rs));
+  }
+  if (S.hurtT > 0) { S.hurtT -= dt; const g = R.ctx; g.setTransform(R.dpr, 0, 0, R.dpr, 0, 0); const gr = g.createRadialGradient(R.W / 2, R.H / 2, R.H * 0.3, R.W / 2, R.H / 2, R.H * 0.9); gr.addColorStop(0, 'rgba(255,0,0,0)'); gr.addColorStop(1, 'rgba(255,0,0,' + (S.hurtT * 1.2).toFixed(2) + ')'); g.fillStyle = gr; g.fillRect(0, 0, R.W, R.H); }
+  const myScore = S.role === 'client' ? (S.info.get(S.myId)?.k || 0) : (S.game.players.get(S.myId)?.k || 0);
+  const src = self || { hp: 0, fuel: 0, inv: ['pistol', 'smg'], slot: 0, ammo: [0, 0], nades: 0, reloadT: 0, ang: 0 };
+  const aimP = me || focus || { x: 0, y: 0, ang: 0 };
+  drawHUD({
+    hp: me ? me.hp : 0, fuel: src.fuel, inv: src.inv, slot: src.slot, ammo: src.ammo, reloading: src.reloadT > 0, nades: me ? (S.role === 'client' ? S.me.nades : src.nades) : 0,
+    timeLeft: V.tl, teams: M.teams, ts: V.ts, myScore: myScore + (cfg.mode === 'ffa' ? ' / ' + cfg.limit : ''), players: V.players, me: S.myId, flags: V.flags, feed: S.feed,
+    msg, toast: S.toast, toastCol: S.toastCol, touch: IN.touch, ls: IN.ls, rs: IN.rs, dead: !me || me.dead, canPick,
+    aimX: aimP.x + PW / 2 + Math.cos(aimP.ang) * 140, aimY: aimP.y + 21 + Math.sin(aimP.ang) * 140, showAll: cfg.mode === 'ffa' || cfg.mode === 'surv',
+  });
+}
+
+// animated menu background
+let menuT = 0, menuMap = null;
+function drawMenuBg(dt) {
+  menuT += dt;
+  if (!menuMap) menuMap = MAPS[(Math.random() * MAPS.length) | 0];
+  R.cam.x = menuMap.W / 2 + Math.sin(menuT * 0.05) * menuMap.W * 0.3; R.cam.y = menuMap.floor - 300; R.scale = Math.min(R.H / 700, R.W / 1000);
+  drawWorld({ map: menuMap, players: [], me: 0, projs: [], bullets: [], pickups: [], flags: null }, dt);
+  const g = R.ctx; g.fillStyle = 'rgba(8,10,20,0.45)'; g.fillRect(0, 0, R.W, R.H);
+  const pc = $('#preview'); if ($('#custom').classList.contains('on') || $('#menu').classList.contains('on')) {
+    drawPreview(pc, S.prof.costume, S.prof.color, menuT * 2);
+    $('#cname').textContent = COSTUMES[S.prof.costume];
+    const mp = $('#mpreview'); if (mp) drawPreview(mp, S.prof.costume, S.prof.color, menuT * 2);
+  }
+}
+
+// ---------------- boot ----------------
+window.addEventListener('load', () => {
+  initRender($('#cv'));
+  buildMenus(); wireUI(); wireInput(); refreshSetup();
+  $('#mname').textContent = S.prof.name;
+  show('menu');
+  requestAnimationFrame(frame);
+  document.addEventListener('click', sndInit, { once: true });
+  try { const C = window.Capacitor; if (C && C.Plugins && C.Plugins.StatusBar) C.Plugins.StatusBar.hide(); } catch (e) {}
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const ck = () => document.body.classList.toggle('portrait', window.innerHeight > window.innerWidth && IN.touch);
+  window.addEventListener('resize', ck); ck();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { sfxJet(false); if (S.role === 'local' && S.phase === 'play') openPause(); } });
+});
