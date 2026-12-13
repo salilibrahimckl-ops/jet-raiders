@@ -17,11 +17,11 @@ const S = {
 };
 S.prof.costume = fixCostume(S.prof.costume);
 const SET_DEF = { stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
-  quality: 'auto', zoom: 'normal', shake: true, fps: false, names: true, weather: true, dmg: true, vol: 0.7, snd: true, ping: true };
+  quality: 'auto', zoom: 'normal', shake: true, fps: false, names: true, weather: true, dmg: true, vol: 0.8, music: 0.45, sfx: 0.9, amb: 0.6, snd: true, ping: true };
 const SET = Object.assign({}, SET_DEF, JSON.parse(localStorage.getItem('jr_set') || '{}'));
 if (localStorage.getItem('jr_snd') === '0') SET.snd = false;
 function applySettings() {
-  SND.on = SET.snd; if (SND.master) SND.master.gain.value = SET.vol * 0.8;
+  SND.on = SET.snd; sndVolumes();
   R.lowFx = SET.quality === 'low';
   R.dprCap = { low: 1, medium: 1.5, high: 2, ultra: 3, auto: 2 }[SET.quality] || 2;
   Object.assign(R.opt, { names: SET.names, shake: SET.shake, weather: SET.weather, dmg: SET.dmg, zoom: { near: 1.25, normal: 1, far: 0.8 }[SET.zoom] || 1,
@@ -86,7 +86,7 @@ const SCHEMA = {
     ['zoom', 'Camera', [['near', 'Close'], ['normal', 'Normal'], ['far', 'Wide']]],
     ['shake', 'Screen shake', 'toggle'], ['weather', 'Weather (snow, rain)', 'toggle'], ['names', 'Player names', 'toggle'], ['dmg', 'Damage numbers', 'toggle'], ['fps', 'Show FPS', 'toggle'],
   ],
-  Sound: [['snd', 'Sound', 'toggle'], ['vol', 'Volume', 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%']],
+  Sound: [['snd', 'Sound', 'toggle'], ['vol', 'Master volume', 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%'], ['music', 'Music', 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%'], ['sfx', 'Effects (guns, explosions)', 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%'], ['amb', 'Background sounds (wind, birds, rain)', 'range', 0, 1, 0.05, v => Math.round(v * 100) + '%']],
   Online: [['ping', 'Show ping', 'toggle'], ['relay', 'Cloud server address', 'text']],
 };
 let stab = 'Controls';
@@ -199,7 +199,7 @@ function makeGame(humans) {
   return g;
 }
 
-function resetLocalFx() { R.parts.length = 0; S.feed = []; S.toast = ''; S.cBullets = []; S.paused = false; }
+function resetLocalFx() { S.endShown = false; S.xpMsg = ''; R.parts.length = 0; S.feed = []; S.toast = ''; S.cBullets = []; S.paused = false; }
 
 function startLocal() {
   Net.close(); S.role = 'local'; S.myId = 1; resetLocalFx();
@@ -355,6 +355,7 @@ function interpView(rt) {
 
 function clientTick(dt, inp) {
   const me = S.me; if (!me || S.phase !== 'play') return;
+  if (S.lastSnap && S.lastSnap.gt < 3) inp = { mx: 0, jet: false, fire: false, cr: false, swap: false, nade: false, reload: false, pick: false, ang: inp.ang };
   if (!me.dead) {
     stepBody(me, inp, dt, S.cmap);
     const sh = fireLogic(me, inp, dt);
@@ -568,14 +569,39 @@ function showBoard(on) { const b = $('#board'); if (on) { b.querySelector('.inne
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 function showEnd(res) {
+  if (S.phase !== 'end' || !S.endShown) awardXP(res);
   S.phase = 'end';
   $('#e_title').textContent = res ? res.text : 'Match over';
   $('#e_title').style.color = res && res.team ? TEAM_COL[res.team] : '#ffd34a';
-  $('#e_table').innerHTML = boardHTML();
+  $('#e_table').innerHTML = (S.xpMsg ? '<div class="xpbox">' + S.xpMsg + '</div>' : '') + boardHTML();
   $('#e_again').style.display = S.role === 'client' ? 'none' : '';
   $('#e_lobby').style.display = S.role === 'host' ? '' : 'none';
   $('#e_wait').style.display = S.role === 'client' ? '' : 'none';
   show('end');
+}
+
+// ---------------- XP, levels, stats ----------------
+const STATS = Object.assign({ xp: 0, kills: 0, deaths: 0, wins: 0, matches: 0, best: 0 }, JSON.parse(localStorage.getItem('jr_stats') || '{}'));
+function levelOf(xp) { return Math.floor(Math.sqrt(xp / 120)) + 1; }
+function xpFor(l) { return (l - 1) * (l - 1) * 120; }
+const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'General', 'Legend'];
+function rankOf(l) { return RANKS[Math.min(RANKS.length - 1, Math.floor((l - 1) / 3))]; }
+function awardXP(res) {
+  if (S.endShown) return; S.endShown = true;
+  const me = boardRows().find(r => r.id === S.myId); if (!me) { S.xpMsg = ''; return; }
+  const won = !!res && (res.id === S.myId || (res.team && res.team === me.team));
+  const before = levelOf(STATS.xp);
+  const gain = 60 + me.k * 40 + (me.cap || 0) * 120 + (won ? 200 : 0);
+  STATS.xp += gain; STATS.kills += me.k; STATS.deaths += me.d; STATS.matches++; if (won) STATS.wins++; STATS.best = Math.max(STATS.best, me.k);
+  localStorage.setItem('jr_stats', JSON.stringify(STATS));
+  const after = levelOf(STATS.xp);
+  S.xpMsg = '+' + gain + ' XP' + (won ? ' · Victory bonus' : '') + (after > before ? ' · <b>LEVEL UP! Level ' + after + ' — ' + rankOf(after) + '</b>' : '');
+  sfxWin(won); updateRankUI();
+}
+function updateRankUI() {
+  const l = levelOf(STATS.xp), a = xpFor(l), b = xpFor(l + 1), pct = Math.round((STATS.xp - a) / (b - a) * 100);
+  const el = $('#mrank'); if (el) el.innerHTML = 'Lv ' + l + ' · ' + rankOf(l) + '<i style="width:' + pct + '%"></i>';
+  const st = $('#mstats'); if (st) st.textContent = STATS.matches ? STATS.kills + ' kills · ' + STATS.wins + ' wins · ' + STATS.matches + ' matches' : '';
 }
 
 function renderLobby() {
@@ -604,6 +630,8 @@ function frame(nowMs) {
   requestAnimationFrame(frame);
   let dt = (nowMs - lastT) / 1000; lastT = nowMs; if (dt > 0.1) dt = 0.1; if (dt <= 0) return;
   const ingame = S.phase === 'play' || S.phase === 'end';
+  { const inMatch = ingame && S.role; const me = inMatch ? mySelf() : null; const map = inMatch ? (S.role === 'client' ? S.cmap : S.game && S.game.map) : null;
+    sndUpdate(dt, inMatch ? (S.phase === 'end' ? 'menu' : 'battle') : 'menu', map ? map.theme : null, !!(me && !me.dead && me.hp < 30 && S.phase === 'play')); }
   if (S.role === 'host' && !S.game) { acc += dt; while (acc >= TICK) { hostSend(); acc -= TICK; } drawMenuBg(dt); return; }
   if (!ingame || !S.role) { drawMenuBg(dt); acc = 0; return; }
   acc += dt; let first = true; let steps = 0;
@@ -662,7 +690,8 @@ function renderGame(dt) {
     camUpdate({ x: focus.x + PW / 2 + ax, y: focus.y + PH / 2 + ay }, dt, V.map, zoom);
   }
   drawWorld(V, dt);
-  sfxJet(me && !me.dead && me.jet);
+  sfxJet(me && !me.dead && me.jet ? 1 : 0);
+  if (me && !me.dead && me.onGround && Math.abs(me.vx || 0) > 60) { const st = Math.floor((me.walk || 0) / Math.PI); if (st !== S.stepIdx) { S.stepIdx = st; sfxStep(); } }
   // hud
   S.feed.forEach(f => f.t -= dt); S.feed = S.feed.filter(f => f.t > 0);
   if (S.toastT > 0) { S.toastT -= dt; if (S.toastT <= 0) S.toast = ''; }
@@ -671,6 +700,8 @@ function renderGame(dt) {
   S.canPick = canPick;
   let msg = '';
   const cfg = S.role === 'client' ? S.cfg : S.game.cfg, M = MODES[cfg.mode];
+  const gt = S.role === 'client' ? (S.lastSnap ? S.lastSnap.gt : 9) : S.game.time;
+  if (gt < 3.8 && S.phase === 'play') { S.cdLast = S.cdLast || 0; const n = Math.ceil(3 - gt); const lbl = gt < 3 ? String(n) : 'FIGHT!'; if (lbl !== S.cdLbl) { S.cdLbl = lbl; sfxCount(gt >= 3); } S.streak = lbl; S.streakT = 0.2; }
   if (S.phase === 'end') msg = '';
   else if (me && me.dead) {
     let elim = false, rs = 3;
@@ -777,6 +808,7 @@ window.addEventListener('load', () => {
   $('#mname').textContent = S.prof.name;
   show('menu');
   requestAnimationFrame(frame);
+  updateRankUI();
   loadVersion().then(() => { $('#ver').textContent = UPD.build ? 'Build ' + UPD.build : ''; setTimeout(() => checkUpdate(false), 1500); });
   document.addEventListener('click', sndInit, { once: true });
   try { const C = window.Capacitor; if (C && C.Plugins && C.Plugins.StatusBar) C.Plugins.StatusBar.hide(); } catch (e) {}

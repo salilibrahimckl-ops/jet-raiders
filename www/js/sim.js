@@ -141,7 +141,7 @@ class Game {
   addPlayer(id, info) {
     const p = {
       id, name: info.name || 'Raider', costume: info.costume | 0, color: info.color || '#3f8f4a', team: info.team || '', bot: !!info.bot, skill: info.skill || 1,
-      x: 0, y: -999, vx: 0, vy: 0, ang: 0, face: 1, onGround: false, jet: false, fuel: 100, hp: 100, dead: true, respawnT: 0.6,
+      x: 0, y: -999, vx: 0, vy: 0, ang: 0, face: 1, onGround: false, jet: false, fuel: 100, hp: 100, dead: true, respawnT: 0.05,
       inv: ['pistol', 'smg'], slot: 0, ammo: [12, 36], cool: 0, reloadT: 0, nades: NADE.count, nadeCool: 0, shotN: 0, lastShotN: 0, pickN: 0,
       k: 0, d: 0, cap: 0, elim: false, spawnN: 0, prot: 0, lastHurt: -9, walk: 0, ai: {}, wantPick: false, lastFire: -9,
     };
@@ -211,6 +211,7 @@ class Game {
 
   hurt(v, dmg, aid, w, hs) {
     if (v.dead || v.prot > 0 || this.phase !== 'play') return;
+    if (w !== 'fall') dmg *= 0.7;   // ~40% more toughness: longer fights, not endless
     v.hp -= dmg; v.lastHurt = this.time;
     this.emit({ k: 'h', v: v.id, a: aid, d: Math.round(dmg), hs: hs ? 1 : 0, x: Math.round(v.x + PW / 2), y: Math.round(v.y) });
     if (v.hp <= 0) this.kill(v, aid, w, hs);
@@ -271,6 +272,7 @@ class Game {
   // remote client's state message
   onInput(p, m) {
     if (!p || this.phase !== 'play') return;
+    if (this.time < 3) m = Object.assign({}, m, { sh: [] });
     if (m.sh) for (const sh of m.sh) if (sh.n > p.lastShotN) { p.lastShotN = sh.n; if (m.sn === p.spawnN) this.applyShot(p, sh); }
     if (p.dead || m.sn !== p.spawnN) return;
     p.x = clamp(+m.x || 0, -20, this.map.W); p.y = clamp(+m.y || 0, -400, this.map.H + 300);
@@ -293,6 +295,7 @@ class Game {
       let inp = null;
       if (p.bot) inp = this.botThink(p, dt);
       else if (p.id === localId && localInp) inp = localInp;
+      if (inp && this.time < 3) inp = { mx: 0, jet: false, fire: false, cr: false, swap: false, nade: false, reload: false, pick: false };
       if (inp) {
         stepBody(p, inp, dt, this.map);
         const sh = fireLogic(p, inp, dt);
@@ -476,7 +479,7 @@ class Game {
   // ---------- network snapshot ----------
   snapshot(forId, full) {
     const r = Math.round, WI = (k) => WEAPON_KEYS.indexOf(k);
-    const s = { t: 's', gid: this.gid, ph: this.phase, tl: Math.max(0, r(this.left)), ts: [this.ts.r, this.ts.b], cfg: this.cfg, you: forId };
+    const s = { t: 's', gid: this.gid, gt: Math.round(this.time * 10) / 10, ph: this.phase, tl: Math.max(0, r(this.left)), ts: [this.ts.r, this.ts.b], cfg: this.cfg, you: forId };
     s.p = [];
     for (const p of this.players.values()) s.p.push([p.id, r(p.x), r(p.y), r(p.vx), r(p.vy), +p.ang.toFixed(2), p.jet ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, p.slot, WI(p.inv[0]), WI(p.inv[1]), p.prot > 0 ? 1 : 0, p.spawnN, p.nades, p.cr ? 1 : 0]);
     if (full) s.info = [...this.players.values()].map(p => [p.id, p.name, p.costume, p.color, p.team, p.bot ? 1 : 0, p.k, p.d, p.cap, p.elim ? 1 : 0, p.dead ? Math.ceil(p.respawnT) : 0]);

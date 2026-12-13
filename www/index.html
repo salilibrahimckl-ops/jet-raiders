@@ -67,6 +67,12 @@
   .tile.primary { background: linear-gradient(135deg, #ffb52e, #ff6a3d); color: #1b0f00; border-color: #ffd27a; padding: 18px 16px; }
   .tile.primary small { color: #4a2a00; } .tile.primary .ti { background: rgba(0,0,0,0.15); }
   @media (max-height: 460px) { .mlogo .tag { font-size: 12px; } .tile { padding: 9px 12px; } .tile.primary { padding: 12px; } .tile b { font-size: 15px; } .tile .ti { width: 36px; height: 36px; } .mlogo h1.logo { font-size: 40px; } }
+  .rank { display: block; position: relative; font-size: 12px; font-weight: 800; color: #ffd27a; padding-bottom: 5px; }
+  .rank i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acc); border-radius: 2px; }
+  .rank::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.15); border-radius: 2px; }
+  .mstats { display: block; color: var(--dim) !important; font-size: 11px !important; }
+  .xpbox { text-align: center; background: rgba(255,181,46,0.15); border: 1px solid rgba(255,181,46,0.5); border-radius: 12px; padding: 8px; margin-bottom: 10px; font-weight: 800; color: #ffd27a; }
+  .xpbox b { color: #fff; display: block; font-family: 'Russo One', system-ui; }
   #b_update.new { background: #1fa66a; border-color: #4be39a; color: #fff; animation: pulse 1.6s infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(75,227,154,0.25); } }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -137,7 +143,7 @@
 
 <section class="screen" id="menu">
   <div class="mtop">
-    <button class="pchip" id="b_custom"><canvas id="mpreview" width="160" height="200"></canvas><span><b id="mname"></b><small>Customise soldier ›</small></span></button>
+    <button class="pchip" id="b_custom"><canvas id="mpreview" width="160" height="200"></canvas><span><b id="mname"></b><span id="mrank" class="rank"></span><small id="mstats" class="mstats"></small><small>Customise soldier ›</small></span></button>
     <div class="mtools"><button class="ibtn" id="b_update">⟳ Update</button><button class="ibtn" id="b_settings">⚙ Settings</button></div>
   </div>
   <div class="mmain">
