@@ -34,6 +34,8 @@
   .big:disabled { opacity: 0.6; }
   .mid { background: rgba(255,255,255,0.1); border: 1px solid var(--line); font-weight: 700; padding: 12px 16px; border-radius: 12px; font-size: 15px; }
   .mid:active { background: rgba(255,255,255,0.2); }
+  #b_update.new { background: #1fa66a; border-color: #4be39a; color: #fff; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(75,227,154,0.25); } }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .profile { display: flex; flex-direction: column; align-items: center; gap: 6px; }
   #mpreview, #preview { width: 160px; height: 200px; }
@@ -119,6 +121,8 @@
           <button class="mid" id="b_custom">Customise</button>
           <button class="mid" id="b_settings">Settings</button>
         </div>
+        <button class="mid" id="b_update">⟳ Update</button>
+        <small id="ver" style="text-align:center"></small>
       </div>
     </div>
   </div>
@@ -195,6 +199,15 @@
     <label class="chk"><input type="checkbox" id="snd"> Sound</label>
     <label class="chk"><input type="checkbox" id="low"> Battery saver graphics (smoother on older phones)</label>
     <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="s_save">Save</button></div>
+  </div>
+</section>
+
+<section class="screen" id="update">
+  <div class="panel narrow" style="text-align:center">
+    <h2>Update</h2>
+    <p id="utext" class="desc"></p>
+    <p class="status" id="ustatus"></p>
+    <div class="foot"><button class="mid" data-back>Back</button><button class="big" id="u_go">Update</button></div>
   </div>
 </section>
 

@@ -10,9 +10,10 @@ function overlapsSolid(solids, x, y, w, h) {
 function stepBody(p, inp, dt, map) {
   const g = 1800 * map.grav, jetA = g * 1.8;
   const target = clamp(inp.mx, -1, 1) * 300;
-  p.vx = approach(p.vx, target, (p.onGround ? 2600 : 1500) * dt);
-  p.jet = !!(inp.jet && p.fuel > 0);
-  if (p.jet) { p.vy -= jetA * dt; p.fuel = Math.max(0, p.fuel - 42 * dt); }
+  p.vx = approach(p.vx, target, (p.onGround ? 2800 : 2100) * dt);
+  const jt = p.fuel > 0 ? (inp.jet === true ? 1 : clamp(+inp.jet || 0, 0, 1)) : 0; // analog thrust
+  p.jet = jt > 0.05;
+  if (p.jet) { p.vy -= jetA * jt * dt; p.fuel = Math.max(0, p.fuel - 40 * jt * dt); if (p.vy > 0) p.vy *= (1 - 2.5 * jt * dt); }
   else p.fuel = Math.min(100, p.fuel + (p.onGround ? 70 : 9) * dt);
   p.vy += g * dt;
   if (p.vy < -620) p.vy = approach(p.vy, -620, 3000 * dt);

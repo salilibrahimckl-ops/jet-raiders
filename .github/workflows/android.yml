@@ -16,6 +16,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Bundle the online module inside the app
         run: mkdir -p www/lib && curl -fsSL -o www/lib/peerjs.min.js https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js
+      - name: Stamp version (used by the in-app Update button)
+        run: echo "{\"build\":${{ github.run_number }},\"sha\":\"${{ github.sha }}\"}" > www/version.json
       - run: npm install
       - run: npx cap add android
       - name: App icon
@@ -27,6 +29,8 @@ jobs:
           sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' $M
           sed -i 's#<application#<uses-permission android:name="android.permission.WAKE_LOCK" />\n    <application#' $M
       - run: npx cap sync android
+      - name: Use the same signing key every build (so updates install over the old app)
+        run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
       - uses: actions/cache@v4
         with:
           path: |

@@ -102,6 +102,8 @@ function wireUI() {
   $('#e_lobby').onclick = () => { if (S.role === 'host') { S.game = null; S.phase = 'lobby'; show('lobby'); renderLobby(); } };
   $('#e_menu').onclick = leaveToMenu;
   $('#board').onclick = () => { $('#board').classList.remove('on'); };
+  $('#b_update').onclick = () => { if (UPD.latest) showUpdate(); else { show('update'); $('#utext').textContent = 'Checks GitHub for a newer version of Jet Raiders.'; checkUpdate(true); } };
+  $('#u_go').onclick = () => { if (UPD.latest) doUpdate(); else checkUpdate(true); };
 }
 
 // ---------------- local / host ----------------
@@ -393,9 +395,10 @@ function touchEnd(ev) {
 function readInput() {
   const k = IN.keys; let mx = 0, jet = false, fire = false;
   if (IN.touch) {
-    const l = IN.ls; if (Math.abs(l.dx) > 0.18) mx = clamp(l.dx * 1.7, -1, 1);
-    jet = l.dy < -0.38;
-    const r = IN.rs; fire = r.active && Math.hypot(r.dx, r.dy) > 0.62;
+    const l = IN.ls, ax = Math.abs(l.dx);
+    if (ax > 0.14) mx = Math.sign(l.dx) * clamp((ax - 0.14) / 0.46, 0, 1);
+    if (l.dy < -0.22) jet = clamp((-l.dy - 0.22) / 0.58, 0.25, 1);   // analog thrust: push further = fly harder
+    const r = IN.rs; fire = r.active && Math.hypot(r.dx, r.dy) > 0.5;
   }
   if (k.KeyA || k.ArrowLeft) mx = -1; if (k.KeyD || k.ArrowRight) mx = 1;
   if (k.KeyW || k.Space || k.ArrowUp) jet = true;
@@ -500,10 +503,15 @@ function frame(nowMs) {
   while (acc >= TICK && steps < 6) {
     const inp = first ? readInput() : Object.assign(readInput(), { swap: false, nade: false, reload: false, pick: false });
     first = false; steps++; acc -= TICK;
-    if (S.role === 'client') clientTick(TICK, applyAim(inp));
+    if (S.role === 'client') { if (S.me) { S.me.px = S.me.x; S.me.py = S.me.y; } clientTick(TICK, applyAim(inp)); }
+    else if (S.game) for (const p of S.game.players.values()) { p.px = p.x; p.py = p.y; }
+    if (S.role === 'client') {}
     else if (!S.paused) { const p = mySelf(); if (p) p.ang = inp.ang; const ip = applyAim(inp); if (ip.reload && p && !p.dead) sfxReload(); S.game.tick(TICK, S.myId, ip); hostSend(); }
   }
   if (S.role === 'client') stepBullets(S.cBullets, dt, S.cmap.solids, (S.view ? S.view.players : []).concat(S.me ? [Object.assign({}, S.me, { team: myTeam() })] : []), MODES[S.cfg.mode].teams, (t, b, x, y) => fxSparks(x, y, t === 'p' ? 5 : 4, t === 'p' ? '#ff5a3a' : '#ffe08a', 200));
+  S.alpha = clamp(acc / TICK, 0, 1);
+  if (acc > TICK * 3) acc = 0; // fell far behind: drop backlog instead of speeding up
+  perfWatch(dt);
   renderGame(dt);
 }
 function applyAim(inp) { const p = mySelf(); if (p && !p.dead) { p.ang = inp.ang; } return inp; }
@@ -515,13 +523,16 @@ function buildView() {
     const iv = interpView(rt) || { players: [], projs: [] };
     const m = S.lastSnap, inf = S.info.get(S.myId) || { name: S.prof.name, costume: S.prof.costume, color: S.prof.color, team: '' };
     const me = Object.assign({}, S.me, { name: inf.name, costume: inf.costume, color: inf.color, team: inf.team });
+    if (S.me && S.me.px != null && Math.abs(S.me.x - S.me.px) < 80 && Math.abs(S.me.y - S.me.py) < 80) { me.x = lerp(S.me.px, S.me.x, S.alpha || 0); me.y = lerp(S.me.py, S.me.y, S.alpha || 0); }
     const players = iv.players.concat(S.me ? [me] : []);
     V = { map: S.cmap, players, me: S.myId, projs: iv.projs, bullets: S.cBullets, teams: MODES[S.cfg.mode].teams,
       pickups: m ? m.pu.map(e => ({ id: e[0], x: e[1], y: e[2], kind: e[3] < 0 ? 'hp' : 'w', w: WEAPON_KEYS[e[3]], active: !!e[4] })) : [],
       flags: m && m.fl ? m.fl : null, tl: m ? m.tl : 0, ts: m ? m.ts : [0, 0] };
   } else {
     const g = S.game;
-    V = { map: g.map, players: [...g.players.values()], me: S.myId, projs: g.projs, bullets: g.bullets, teams: g.mode.teams, pickups: g.pickups,
+    const a = S.paused ? 1 : (S.alpha || 0);
+    const ip = (p) => (p.px == null || Math.abs(p.x - p.px) > 80 || Math.abs(p.y - p.py) > 80) ? p : Object.assign({}, p, { x: lerp(p.px, p.x, a), y: lerp(p.py, p.y, a) });
+    V = { map: g.map, players: [...g.players.values()].map(ip), me: S.myId, projs: g.projs, bullets: g.bullets, teams: g.mode.teams, pickups: g.pickups,
       flags: g.flags ? ['r', 'b'].map(t => [g.flags[t].x, g.flags[t].y, g.flags[t].home, g.flags[t].carrier]) : null, tl: g.left, ts: [g.ts.r, g.ts.b] };
   }
   if (V.teams) for (const p of V.players) p.suit = TEAM_COL[p.team];
@@ -537,7 +548,9 @@ function renderGame(dt) {
   if (!focus) { const k = V.players.find(p => p.id === S.killer && !p.dead); focus = k || V.players.find(p => !p.dead) || me; }
   V.focus = focus;
   if (focus) {
-    const ax = focus === me ? Math.cos(me.ang) * 110 : 0, ay = focus === me ? Math.sin(me.ang) * 70 : 0;
+    const tx = focus === me ? Math.cos(me.ang) * 90 : 0, ty = focus === me ? Math.sin(me.ang) * 55 : 0;
+    S.lookX = lerp(S.lookX || 0, tx, Math.min(1, dt * 3.5)); S.lookY = lerp(S.lookY || 0, ty, Math.min(1, dt * 3.5));
+    const ax = S.lookX, ay = S.lookY;
     const zoom = me && !me.dead && WEAPONS[me.inv[me.slot]]?.zoom ? WEAPONS[me.inv[me.slot]].zoom : 1;
     camUpdate({ x: focus.x + PW / 2 + ax, y: focus.y + PH / 2 + ay }, dt, V.map, zoom);
   }
@@ -570,6 +583,55 @@ function renderGame(dt) {
   });
 }
 
+// auto quality: if the phone can't keep up, lower resolution and effects
+const PERF = { t: 0, n: 0, slow: 0, done: false };
+function perfWatch(dt) {
+  if (PERF.done || R.lowFx) return;
+  PERF.t += dt; PERF.n++;
+  if (PERF.t >= 2) { const avg = PERF.t / PERF.n; if (avg > 0.024) PERF.slow++; else PERF.slow = 0; PERF.t = 0; PERF.n = 0;
+    if (PERF.slow >= 2) { R.lowFx = true; resizeRender(); PERF.done = true; toast('Switched to smooth mode for this phone', '#9fe0ff'); } }
+}
+
+// ---------------- updates ----------------
+const UPD = { repo: 'salilibrahimckl-ops/jet-raiders', build: 0, sha: '', latest: null };
+function loadVersion() {
+  return fetch('version.json', { cache: 'no-store' }).then(r => r.json()).then(v => { UPD.build = +v.build || 0; UPD.sha = v.sha || ''; }).catch(() => {});
+}
+function isApp() { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }
+function checkUpdate(manual) {
+  const btn = $('#b_update'), st = (t, err) => { status('#ustatus', t, err); };
+  if (manual) st('Checking for updates…');
+  if (isApp() || !/^https?:$/.test(location.protocol)) {
+    return fetch('https://api.github.com/repos/' + UPD.repo + '/releases/latest', { cache: 'no-store' }).then(r => r.json()).then(rel => {
+      const n = +(String(rel.tag_name || '').match(/(\d+)$/) || [0, 0])[1];
+      const apk = (rel.assets || []).find(a => /\.apk$/.test(a.name));
+      if (n > UPD.build && apk) { UPD.latest = { n, url: apk.browser_download_url }; btn.classList.add('new'); btn.textContent = '⬇ Update available'; if (manual) showUpdate(); }
+      else { btn.classList.remove('new'); btn.textContent = '⟳ Update'; if (manual) st('You have the latest version (build ' + UPD.build + ').'); }
+    }).catch(() => { if (manual) st('Could not check — are you online?', true); });
+  }
+  // web / iPhone: compare deployed version with the one running
+  return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
+    if (v.sha && UPD.sha && v.sha !== UPD.sha) { UPD.latest = { web: 1, n: v.build }; btn.classList.add('new'); btn.textContent = '⬇ Update available'; if (manual) showUpdate(); }
+    else if (manual) st('You have the latest version' + (UPD.build ? ' (build ' + UPD.build + ')' : '') + '.');
+  }).catch(() => { if (manual) st('Could not check — are you online?', true); });
+}
+function showUpdate() {
+  const L = UPD.latest; if (!L) return;
+  $('#utext').textContent = L.web ? 'A new version is ready. Tap Update to load it.' : 'Build ' + L.n + ' is ready (you have build ' + UPD.build + '). Tap Update, wait for the download, then open the file and tap Install. Your name and settings are kept.';
+  status('#ustatus', ''); show('update');
+}
+function doUpdate() {
+  const L = UPD.latest; if (!L) return;
+  if (L.web) {
+    const done = () => location.reload();
+    if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))).then(() => caches.keys()).then(k => Promise.all(k.map(x => caches.delete(x)))).then(done, done);
+    else done();
+    return;
+  }
+  status('#ustatus', 'Downloading… open the file from your notifications when it finishes, then tap Install.');
+  location.href = L.url;
+}
+
 // animated menu background
 let menuT = 0, menuMap = null;
 function drawMenuBg(dt) {
@@ -592,6 +654,7 @@ window.addEventListener('load', () => {
   $('#mname').textContent = S.prof.name;
   show('menu');
   requestAnimationFrame(frame);
+  loadVersion().then(() => { $('#ver').textContent = UPD.build ? 'Build ' + UPD.build : ''; setTimeout(() => checkUpdate(false), 1500); });
   document.addEventListener('click', sndInit, { once: true });
   try { const C = window.Capacitor; if (C && C.Plugins && C.Plugins.StatusBar) C.Plugins.StatusBar.hide(); } catch (e) {}
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
