@@ -192,6 +192,16 @@
   .big::after, .tile.primary::after { background: linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent); }
   @media (max-height: 460px) { .mlogo h1.logo { font-size: 36px; letter-spacing: 3px; } .mlogo .tag { font-size: 10px; letter-spacing: 4px; } .pchip canvas, #mpreview { width: 44px; height: 54px; } .mmain { padding-top: 2px; } }
 
+  /* boot camp, missions, quick chat */
+  .tile2row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile2 { padding: 9px 12px !important; border-left-width: 3px; } .tile2 b { font-size: 13px !important; letter-spacing: 1px !important; } .tile2 small { font-size: 10.5px !important; }
+  .tile2.newb { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); animation: pulse2 1.8s infinite; }
+  .mis { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.07); } .mis .mt { font-weight: 800; letter-spacing: 0.5px; }
+  .mis .mbar { height: 6px; background: rgba(255,255,255,0.08); margin: 6px 0 4px; } .mis .mbar i { display: block; height: 100%; background: linear-gradient(90deg, #b8862e, #f0cf7a); }
+  .mis .mp { font-size: 11px; color: var(--dim); } .mis.done .mt { color: var(--gold); }
+  #qchat { position: fixed; left: 64px; bottom: 30%; display: none; flex-direction: column; gap: 4px; z-index: 6; }
+  #qchat.on { display: flex; }
+  #qchat button { background: rgba(14,16,20,0.92); border: 1px solid rgba(214,166,72,0.45); color: #ece7da; padding: 8px 14px; font-weight: 800; font-size: 13px; text-align: left; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
   /* ===== premium match setup ===== */
   #setup { padding: 0; align-items: stretch; justify-content: stretch; }
   .setup { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; background: linear-gradient(120deg, rgba(10,12,15,0.96), rgba(20,24,30,0.9)), repeating-linear-gradient(45deg, rgba(214,166,72,0.03) 0 2px, transparent 2px 12px);
@@ -248,9 +258,10 @@
   <div class="mmain">
     <div class="mlogo"><h1 class="logo">JET RAIDERS</h1><p class="tag">TACTICAL JETPACK WARFARE</p><small id="ver"></small></div>
     <div class="mtiles">
-      <button class="tile primary" id="b_bots"><span class="ti">▶</span><span><b>PLAY VS BOTS</b><small>Practice on 8 maps · 5 modes</small></span></button>
+      <button class="tile primary" id="b_bots"><span class="ti">▶</span><span><b>PLAY VS BOTS</b><small>Practice on 8 maps · 6 modes</small></span></button>
       <button class="tile" id="b_host"><span class="ti">⚑</span><span><b>HOST ONLINE</b><small>Create a room, invite friends</small></span></button>
       <button class="tile" id="b_join"><span class="ti">⇢</span><span><b>JOIN WITH CODE</b><small>Enter a friend's 4-letter code</small></span></button>
+      <div class="tile2row"><button class="tile tile2" id="b_train"><span><b>🎓 BOOT CAMP</b><small>Learn the controls</small></span></button><button class="tile tile2" id="b_miss"><span><b>🎯 MISSIONS</b><small>3 active today</small></span></button></div>
     </div>
   </div>
 </section>
@@ -348,6 +359,15 @@
   </div>
 </section>
 
+<section class="screen" id="missions">
+  <div class="panel narrow">
+    <h2>Daily Missions</h2>
+    <p class="desc">New missions every day. Each one completed gives +300 XP.</p>
+    <div id="mlist"></div>
+    <div class="foot"><button class="mid" data-back>Back</button></div>
+  </div>
+</section>
+
 <section class="screen" id="pause">
   <div class="panel narrow" style="text-align:center">
     <h2 id="pausehint">Paused</h2>
@@ -366,6 +386,7 @@
 </section>
 
 <div id="board"><div class="inner"></div></div>
+<div id="qchat"></div>
 <div id="alert"></div>
 <div id="rotate"><div class="ph"></div><b>Turn your phone sideways</b><span class="small-note">Jet Raiders plays in landscape</span></div>
 

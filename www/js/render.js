@@ -793,6 +793,8 @@ function drawWorld(V, dt) {
     const nc = V.teams ? TEAM_COL[p.team] : (isMe ? '#fff' : '#ffe9a8');
     g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillText(p.name, p.x + PW / 2 + 1, p.y - 13);
     g.fillStyle = nc; g.fillText(p.name, p.x + PW / 2, p.y - 14);
+    const bub = V.bubbles && V.bubbles.get(p.id);
+    if (bub) { g.font = 'bold 10px system-ui'; const tw = g.measureText(bub.txt).width + 12, bx2 = p.x + PW / 2 - tw / 2, by2 = p.y - 46; g.globalAlpha = Math.min(1, bub.t * 2); g.fillStyle = 'rgba(245,240,225,0.95)'; rr(g, bx2, by2, tw, 17, 6); g.fill(); g.beginPath(); g.moveTo(p.x + PW / 2 - 4, by2 + 17); g.lineTo(p.x + PW / 2 + 4, by2 + 17); g.lineTo(p.x + PW / 2, by2 + 22); g.fill(); g.fillStyle = '#1a1408'; g.textAlign = 'center'; g.fillText(bub.txt, p.x + PW / 2, by2 + 12); g.globalAlpha = 1; }
     if (!isMe) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(p.x - 4, p.y - 9, 32, 4); g.fillStyle = p.hp > 50 ? '#4cd964' : p.hp > 25 ? '#ffcc00' : '#ff3b30'; g.fillRect(p.x - 4, p.y - 9, 32 * Math.max(0, p.hp) / 100, 4); }
   }
   if (V.aim) {
@@ -852,7 +854,7 @@ function hudLayout() {
     pick: { x: W * 0.5 + side * W * 0.12, y: H * 0.86, r: br * 1.05 },
     w0: { x: W - 12 - 240, y: 8, w: 116, h: 42 }, w1: { x: W - 12 - 116, y: 8, w: 116, h: 42 }, fist: { x: W - 12 - 240 - 48, y: 8, w: 42, h: 42 },
     zoom: { x: rs.x - side * (br * 3.0 * sk), y: rs.y - sr - br * 0.6, r: br * 0.85 },
-    menu: { x: 12, y: 10, w: 40, h: 34 }, board: { x: 58, y: 10, w: 40, h: 34 },
+    menu: { x: 12, y: 10, w: 40, h: 34 }, board: { x: 58, y: 10, w: 40, h: 34 }, chat: { x: 12, y: H - 52 - (R.opt.lefty ? 0 : 0) - Math.max(58, u * 7.5) * sk * 2.2, w: 44, h: 36 },
   };
 }
 
@@ -922,6 +924,11 @@ function drawHUD(H) {
   g.textAlign = 'center';
   if (H.msg) { g.font = 'bold 22px system-ui'; g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillText(H.msg, W / 2 + 2, R.H * 0.36 + 2); g.fillStyle = '#fff'; g.fillText(H.msg, W / 2, R.H * 0.36); }
   if (H.toast) { g.font = 'bold 16px system-ui'; g.fillStyle = H.toastCol || '#ffd34a'; g.fillText(H.toast, W / 2, R.H * 0.24); }
+  // training instructions
+  if (H.tut) { const tw = Math.min(W - 40, 560); const x = W / 2 - tw / 2, y = R.H * 0.16; g.fillStyle = 'rgba(12,14,17,0.82)'; chamfer(g, x, y, tw, 46, 10); g.fill(); g.strokeStyle = '#e8c36a'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#e8c36a'; g.font = 'bold 10px system-ui'; g.textAlign = 'left'; g.fillText('BOOT CAMP  ' + Math.min(H.tut.i + 1, H.tut.n) + ' / ' + H.tut.n, x + 14, y + 16); g.fillStyle = '#fff'; g.font = 'bold 14px system-ui'; g.fillText(H.tut.t, x + 14, y + 36, tw - 28); }
+  // quick chat button (online only)
+  if (H.online && !H.dead) { const b = L.chat; glass(b.x, b.y, b.w, b.h, 8); g.fillStyle = '#fff'; g.font = '16px system-ui'; g.textAlign = 'center'; g.fillText('💬', b.x + b.w / 2, b.y + 24); }
   // damage direction
   if (H.dmgDirs) for (const d of H.dmgDirs) { const a = Math.min(1, d.t); g.save(); g.translate(W / 2, R.H / 2); g.rotate(d.a); g.globalAlpha = a; const rg = g.createLinearGradient(R.H * 0.28, 0, R.H * 0.36, 0); rg.addColorStop(0, 'rgba(255,40,30,0)'); rg.addColorStop(1, 'rgba(255,40,30,0.85)'); g.strokeStyle = rg; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, R.H * 0.34, -0.32, 0.32); g.stroke(); g.restore(); }
   // hit marker

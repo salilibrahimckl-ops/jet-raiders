@@ -224,6 +224,10 @@ function wireUI() {
   $('#e_lobby').onclick = () => { if (S.role === 'host') { S.game = null; S.phase = 'lobby'; show('lobby'); renderLobby(); } };
   $('#e_menu').onclick = leaveToMenu;
   $('#board').onclick = () => { $('#board').classList.remove('on'); };
+  $('#b_train').onclick = startTraining;
+  $('#b_miss').onclick = () => { renderMissions(); show('missions'); };
+  $('#qchat').innerHTML = QCHAT.map((q, i) => '<button data-i="' + i + '">' + q + '</button>').join('');
+  $('#qchat').querySelectorAll('button').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); sendQuick(+b.dataset.i); });
   $('#b_update').onclick = () => { if (UPD.latest) showUpdate(); else { show('update'); $('#utext').textContent = 'Checks GitHub for a newer version of Jet Raiders.'; checkUpdate(true); } };
   $('#u_go').onclick = () => { if (UPD.latest) doUpdate(); else checkUpdate(true); };
 }
@@ -297,6 +301,7 @@ function hostOnMsg(cid, m) {
     }
   } else if (m.t === 'in') { if (S.game) S.game.onInput(S.game.players.get(cid), m); }
   else if (m.t === 'pi') Net.sendTo(cid, { t: 'po', c: m.c });
+  else if (m.t === 'qc' && S.game && (m.i | 0) >= 0 && (m.i | 0) < QCHAT.length) { const r = S.roster.get(cid); if (!r || now() - (r.lastQc || 0) > 2) { if (r) r.lastQc = now(); S.game.emit({ k: 'qc', id: cid, q: m.i | 0 }); } }
   else if (m.t === 'team') { const r = S.roster.get(cid); if (r && !S.game) { r.team = r.team === 'r' ? 'b' : 'r'; renderLobby(); } }
   else if (m.t === 'bye') { Net.kick(cid); Net.onLeave(cid); }
 }
@@ -478,6 +483,8 @@ function handleEvent(e, isHost) {
       pushFeed(e.a === e.v ? v + (e.w === 'fall' ? ' fell off' : ' blew up') : a + ' ▸ ' + w + (e.hs ? ' ✦' : '') + ' ▸ ' + v, e.a === me || e.v === me);
       if (e.v === me) { sfxDie(); S.deathAt = now(); S.killer = e.a; S.streakN = 0; if (S.me) S.me.dead = true; if (SET.vib && navigator.vibrate) try { navigator.vibrate(120); } catch (x) {} }
       if (e.a === me && e.v !== me) {
+        missionEvent('kills'); if (e.hs) missionEvent('hs'); if (e.w === 'sniper' || e.w === 'hunter' || e.w === 'dmr') missionEvent('snipe');
+        if (['rocket', 'gl', 'nade', 'mine'].indexOf(e.w) >= 0) missionEvent('boom'); if (e.w === 'melee' || e.w === 'fists') missionEvent('melee'); if (WEAPONS[e.w] && WEAPONS[e.w].dual) missionEvent('dual');
         toast((e.hs ? 'HEADSHOT! ' : '') + 'You took down ' + v, '#ffd34a');
         const t = now(); S.streakN = (t - (S.lastKillT || 0) < 4) ? (S.streakN || 1) + 1 : 1; S.lastKillT = t;
         const names = { 2: 'DOUBLE KILL!', 3: 'TRIPLE KILL!', 4: 'MEGA KILL!', 5: 'UNSTOPPABLE!' };
@@ -486,7 +493,8 @@ function handleEvent(e, isHost) {
       break;
     }
     case 'kb': if (!isHost && e.id === me && S.me && !S.me.dead) { S.me.vx += e.vx; S.me.vy += e.vy; } break;
-    case 'pk': if (e.id === me) { sfxPick(); if (S.role === 'client' && S.me) { const i = S.me.inv.indexOf(e.w); if (i >= 0 && i < 2) { S.me.ammo[i] = WEAPONS[e.w].mag; if (!S.me.res) S.me.res = S.me.inv.map(q => WEAPONS[q].res); S.me.res[i] = WEAPONS[e.w].res; } } } break;
+    case 'qc': { const n = nameOf(e.id); pushFeed('💬 ' + n + ': ' + (QCHAT[e.q] || ''), e.id === me); S.bubbles = S.bubbles || new Map(); S.bubbles.set(e.id, { t: 3, txt: QCHAT[e.q] || '' }); sfxPick(); break; }
+    case 'pk': if (e.id === me) { missionEvent('pick'); sfxPick(); if (S.role === 'client' && S.me) { const i = S.me.inv.indexOf(e.w); if (i >= 0 && i < 2) { S.me.ammo[i] = WEAPONS[e.w].mag; if (!S.me.res) S.me.res = S.me.inv.map(q => WEAPONS[q].res); S.me.res[i] = WEAPONS[e.w].res; } } } break;
     case 'hp': if (e.id === me) sfxPick(); break;
     case 'gs': sfxGas(volAt(e.x, e.y)); break;
     case 'wv': S.streak = 'WAVE ' + e.n; S.streakT = 2.2; toast(e.c + ' enemies incoming', '#ff9a6a'); sfxCount(true); break;
@@ -518,6 +526,7 @@ function touchStart(ev) {
     const x = t.clientX, y = t.clientY;
     if (inRect(x, y, L.menu)) { openPause(); continue; }
     if (inRect(x, y, L.board)) { toggleBoard(); continue; }
+    if (L.chat && S.role && S.role !== 'local' && inRect(x, y, L.chat)) { $('#qchat').classList.toggle('on'); continue; }
     if (inRect(x, y, L.w0) || inRect(x, y, L.w1)) { const want = inRect(x, y, L.w1) ? 1 : 0; const p = mySelf(); if (p && p.slot === 2) { IN.fists = true; if (want === 1) IN.swap2 = true; } else if (p && p.slot !== want) IN.swap = true; continue; }
     if (inRect(x, y, L.fist)) { IN.fists = true; continue; }
     if (inCirc(x, y, L.zoom)) { cycleZoom(); continue; }
@@ -661,6 +670,77 @@ function showEnd(res) {
   show('end');
 }
 
+// ---------------- Boot Camp training ----------------
+const TUT = [
+  { t: 'MOVE — drag the LEFT stick left or right (A / D)', ok: (p, T) => Math.abs(p.x - T.x0) > 140 },
+  { t: 'FLY — push the LEFT stick UP to fire your jetpack (W / Space)', ok: (p, T) => p.y < T.y0 - 110 },
+  { t: 'AIM & SHOOT — push the RIGHT stick; push it to the edge to fire', ok: (p, T) => p.shotN - T.s0 >= 6 },
+  { t: 'PICK UP — walk to a glowing gun and tap TAKE (E)', ok: (p) => p.inv.slice(0, 2).some(k => k !== 'pistol' && k !== 'mp') },
+  { t: 'GRENADE — tap 💣 to throw one (G)', ok: (p, T) => p.nades < T.n0 },
+  { t: 'CROUCH — pull the LEFT stick DOWN for steadier aim (S)', ok: (p, T) => (T.cr = p.cr ? (T.cr || 0) + 1 / 60 : 0) > 0.4 },
+  { t: 'FINAL TEST — defeat the training bot!', ok: (p) => p.k >= 1, start: () => { const b = S.game.addPlayer(150, { name: 'Training Bot', costume: [9, 0, 7, 0, 1, 9], color: '#9a9a8a', bot: true, skill: 0 }); b.respawnT = 1; } },
+];
+function startTraining() {
+  Net.close(); S.role = 'local'; S.myId = 1; resetLocalFx();
+  const keep = S.cfg; S.cfg = Object.assign({}, keep, { mode: 'ffa', map: 'canyon', time: 15, limit: 1, bots: 0, speed: Math.min(keep.speed || 0.7, 0.7) });
+  S.game = makeGame([{ id: 1, name: S.prof.name, costume: S.prof.costume, color: S.prof.color, team: '' }]);
+  S.game.cfg.limit = 999; S.cfg = keep;
+  S.tut = { i: -1 }; S.phase = 'play'; show('none');
+}
+function tutTick(dt) {
+  const T = S.tut; if (!T || !S.game) return null;
+  const p = S.game.players.get(S.myId); if (!p || p.dead || S.game.time < 3) return T.i >= 0 ? TUT[T.i] : null;
+  if (T.i < 0 || (T.i < TUT.length && TUT[T.i].ok(p, T))) {
+    if (T.i >= 0) { sfxPick(); toast('✔ ' + ['Nice moves!', 'Great flying!', 'Good shooting!', 'Weapon acquired!', 'Fire in the hole!', 'Steady!', 'Bot defeated!'][T.i], '#8fd07a'); }
+    T.i++;
+    if (T.i >= TUT.length) { S.tut = null; try { localStorage.setItem('jr_trained', '1'); } catch (e) {} STATS.xp += 200; localStorage.setItem('jr_stats', JSON.stringify(STATS)); updateRankUI(); missionEvent('train');
+      toast('TRAINING COMPLETE! +200 XP', '#e8c36a'); setTimeout(() => { if (S.role === 'local') leaveToMenu(); }, 2500); return null; }
+    Object.assign(T, { x0: p.x, y0: p.y, s0: p.shotN, n0: p.nades, cr: 0 });
+    if (TUT[T.i].start) TUT[T.i].start();
+  }
+  return TUT[T.i];
+}
+
+// ---------------- daily missions ----------------
+const MISSION_POOL = [
+  { id: 'kills', t: 'Get {n} kills', n: [10, 15, 25] }, { id: 'hs', t: 'Land {n} headshots', n: [3, 5, 8] }, { id: 'snipe', t: 'Get {n} kills with sniper rifles', n: [2, 4, 6] },
+  { id: 'boom', t: 'Get {n} kills with explosives', n: [2, 3, 5] }, { id: 'melee', t: 'Get {n} melee or bare-hands kills', n: [1, 2, 3] }, { id: 'wins', t: 'Win {n} matches', n: [1, 2, 3] },
+  { id: 'play', t: 'Play {n} matches', n: [2, 3, 5] }, { id: 'wave', t: 'Reach wave {n} in Wave Survival', n: [3, 5, 7] }, { id: 'pick', t: 'Pick up {n} weapons', n: [5, 10, 15] }, { id: 'dual', t: 'Get {n} kills while dual wielding', n: [2, 4, 6] },
+];
+function todayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function missions() {
+  const key = todayKey(); let M = null; try { M = JSON.parse(localStorage.getItem('jr_miss') || 'null'); } catch (e) {}
+  if (!M || M.day !== key) {
+    const r = rng(key.split('-').reduce((a, b) => a * 31 + +b, 7)), pool = MISSION_POOL.slice(), list = [];
+    for (let i = 0; i < 3; i++) { const m = pool.splice((r() * pool.length) | 0, 1)[0]; list.push({ id: m.id, t: m.t.replace('{n}', m.n[i]), goal: m.n[i], p: 0, done: false }); }
+    M = { day: key, list }; localStorage.setItem('jr_miss', JSON.stringify(M));
+  }
+  return M;
+}
+function missionEvent(id, amount, value) {
+  const M = missions(); let changed = false;
+  for (const m of M.list) {
+    if (m.done || m.id !== id) continue;
+    if (id === 'wave') m.p = Math.max(m.p, value || 0); else m.p += amount || 1;
+    changed = true;
+    if (m.p >= m.goal) { m.done = true; STATS.xp += 300; localStorage.setItem('jr_stats', JSON.stringify(STATS)); toast('🎯 Mission complete: ' + m.t + ' (+300 XP)', '#e8c36a'); sfxFlag(); updateRankUI(); }
+  }
+  if (changed) localStorage.setItem('jr_miss', JSON.stringify(M));
+}
+function renderMissions() {
+  const M = missions();
+  $('#mlist').innerHTML = M.list.map(m => '<div class="mis' + (m.done ? ' done' : '') + '"><div class="mt">' + (m.done ? '✔ ' : '') + esc(m.t) + '</div><div class="mbar"><i style="width:' + Math.min(100, m.p / m.goal * 100) + '%"></i></div><div class="mp">' + Math.min(m.p, m.goal) + ' / ' + m.goal + ' · +300 XP</div></div>').join('');
+  const left = M.list.filter(m => !m.done).length; const b = $('#b_miss'); if (b) b.querySelector('small').textContent = left ? left + ' active today' : 'All done today ✔';
+}
+
+// ---------------- quick chat ----------------
+const QCHAT = ['Nice shot!', 'Follow me!', 'Need help!', 'Watch out!', 'Attack!', 'Defend!', 'Good game!', '😂'];
+function sendQuick(i) {
+  if (S.role === 'client') Net.send({ t: 'qc', i });
+  else if (S.game) S.game.emit({ k: 'qc', id: S.myId, q: i });
+  $('#qchat').classList.remove('on');
+}
+
 // ---------------- XP, levels, stats ----------------
 const STATS = Object.assign({ xp: 0, kills: 0, deaths: 0, wins: 0, matches: 0, best: 0 }, JSON.parse(localStorage.getItem('jr_stats') || '{}'));
 function levelOf(xp) { return Math.floor(Math.sqrt(xp / 120)) + 1; }
@@ -677,7 +757,7 @@ function awardXP(res) {
   localStorage.setItem('jr_stats', JSON.stringify(STATS));
   const after = levelOf(STATS.xp);
   S.xpMsg = '+' + gain + ' XP' + (won ? ' · Victory bonus' : '') + (after > before ? ' · <b>LEVEL UP! Level ' + after + ' — ' + rankOf(after) + '</b>' : '');
-  sfxWin(won); updateRankUI();
+  sfxWin(won); updateRankUI(); missionEvent('play'); if (won) missionEvent('wins'); if (res && res.waves != null) missionEvent('wave', 0, res.waves);
 }
 function updateRankUI() {
   const l = levelOf(STATS.xp), a = xpFor(l), b = xpFor(l + 1), pct = Math.round((STATS.xp - a) / (b - a) * 100);
@@ -702,7 +782,7 @@ function alertMsg(t) { const e = $('#alert'); e.textContent = t; e.classList.add
 function leaveToMenu() {
   if (S.role === 'client') Net.send({ t: 'bye' });
   const r = S.role; S.role = null; Net.onClose = null; Net.close(); S.game = null; S.phase = 'menu'; S.paused = false; clearInterval(S.helloTimer);
-  resetLocalFx(); sfxJet(false); show('menu');
+  S.tut = null; $('#qchat').classList.remove('on'); resetLocalFx(); sfxJet(false); show('menu'); renderMissions();
 }
 
 // ---------------- main loop ----------------
@@ -763,6 +843,7 @@ function buildView() {
 
 function renderGame(dt) {
   const V = buildView(); S.view = V;
+  if (S.bubbles) { for (const [id, b] of S.bubbles) { b.t -= dt; if (b.t <= 0) S.bubbles.delete(id); } V.bubbles = S.bubbles; }
   const me = V.players.find(p => p.id === S.myId);
   const self = mySelf();
   // camera
@@ -803,9 +884,11 @@ function renderGame(dt) {
   drawHUD({
     res: (src.res || [Infinity, Infinity, Infinity]), nk: src.nk || 'frag', gas: src.gas || 0, mines: src.mines || 0,
     hp: me ? me.hp : 0, fuel: src.fuel, inv: src.inv, slot: src.slot, ammo: src.ammo, reloading: src.reloadT > 0, nades: me ? (S.role === 'client' ? S.me.nades : src.nades) : 0,
-    timeLeft: V.tl, wave: S.role === 'client' ? (S.lastSnap && S.lastSnap.wv) : (S.game && S.game.cfg.mode === 'waves' ? [S.game.wave, [...S.game.players.values()].filter(p => p.bot && !p.elim).length] : null), teams: M.teams, ts: V.ts, myScore: myScore + (cfg.mode === 'ffa' ? ' / ' + cfg.limit : ''), players: V.players, me: S.myId, flags: V.flags, feed: S.feed,
+    timeLeft: V.tl, wave: S.role === 'client' ? (S.lastSnap && S.lastSnap.wv) : (S.game && S.game.cfg.mode === 'waves' ? [S.game.wave, [...S.game.players.values()].filter(p => p.bot && !p.elim).length] : null), teams: M.teams, ts: V.ts, myScore: S.tut ? 'TRAINING' : myScore + (cfg.mode === 'ffa' ? ' / ' + cfg.limit : ''), players: V.players, me: S.myId, flags: V.flags, feed: S.feed,
     msg, toast: S.toast, toastCol: S.toastCol, touch: IN.touch, ls: IN.ls, rs: IN.rs, dead: !me || me.dead, canPick,
     shield: me && !me.dead ? (me.shield || 0) : 0, zoomLv: curZoom(), maxZoom: self && !self.dead ? ((WEAPONS[self.inv[self.slot]] || {}).scope || 1) : 1,
+    tut: S.tut ? (() => { const st = tutTick(dt); return st ? { t: st.t, i: S.tut ? S.tut.i : TUT.length, n: TUT.length } : null; })() : null,
+    bubbles: S.bubbles, online: S.role === 'client' || (S.role === 'host' && Net.conns.size > 0),
     dmgDirs: (S.dmgDirs = (S.dmgDirs || []).filter(d => (d.t -= dt) > 0)),
     fps: SET.fps ? S.fps : 0, ping: SET.ping && S.role === 'client' ? (S.ping || 0) : null, firing: !!IN.fireHeld,
     streak: (S.streakT > 0 ? (S.streakT -= dt, S.streak) : ''),
@@ -909,7 +992,8 @@ window.addEventListener('load', () => {
   $('#mname').textContent = S.prof.name;
   show('menu');
   requestAnimationFrame(frame);
-  updateRankUI();
+  updateRankUI(); renderMissions();
+  if (!localStorage.getItem('jr_trained')) $('#b_train').classList.add('newb');
   loadVersion().then(() => { $('#ver').textContent = (UPD.build ? 'Build ' + UPD.build : '') + (UPD.sha ? ' · v' + UPD.sha.slice(0, 7) : '') + ((window.__JR || {}).src === 'ota' ? ' (updated)' : ''); setTimeout(() => checkUpdate(false), 1500); });
   setTimeout(() => { try { localStorage.setItem('jr_boot', 'ok'); } catch (e) {} }, 4000);
   document.addEventListener('click', sndInit, { once: true });

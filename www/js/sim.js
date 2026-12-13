@@ -48,6 +48,7 @@ function stepBody(p, inp, dt, map, cfg) {
     const ny = p.y + dy / vs;
     if (!gHit(map, p.x, ny, PW, PH)) { p.y = ny; continue; }
     if (dy > 0) { p.onGround = true; for (let k = 0; k < 4 && !gHit(map, p.x, p.y + 1, PW, PH); k++) p.y += 1; }
+    else p.bonk = 0.5;   // hit the head on rock above
     p.vy = 0; break;
   }
   if (!p.onGround && p.vy >= 0 && gHit(map, p.x, p.y + 1, PW, PH)) p.onGround = true;
@@ -223,7 +224,7 @@ class Game {
     p.hp = 100; p.fuel = 100; p.dead = false; p.prot = 1.6; p.nades = NADE.count;
     p.inv = ['pistol', START_POOL[(Math.random() * START_POOL.length) | 0], 'fists'];
     p.slot = 1; p.ammo = [WEAPONS[p.inv[0]].mag, WEAPONS[p.inv[1]].mag, 1]; p.res = p.inv.map(k => WEAPONS[k].res); p.gas = 0; p.mines = 0; p.nk = 'frag'; p.reloadT = 0; p.cool = 0.3; p.shield = 0; p.bloom = 0;
-    p.spawnN++; p.ai = {};
+    p.spawnN++; p.ai = {}; p.hadPos = false;
     this.emit({ k: 'sp', id: p.id });
   }
 
@@ -348,9 +349,15 @@ class Game {
   onInput(p, m) {
     if (!p || this.phase !== 'play') return;
     if (this.time < 3) m = Object.assign({}, m, { sh: [] });
-    if (m.sh) for (const sh of m.sh) if (sh.n > p.lastShotN) { p.lastShotN = sh.n; if (m.sn === p.spawnN) this.applyShot(p, sh); }
+    if (m.sh) for (const sh of m.sh) if (sh.n > p.lastShotN) { p.lastShotN = sh.n; if (m.sn === p.spawnN && Math.hypot(sh.x - (p.x + PW / 2), sh.y - (p.y + 22)) < 90) this.applyShot(p, sh); }
     if (p.dead || m.sn !== p.spawnN) return;
-    p.x = clamp(+m.x || 0, -20, this.map.W); p.y = clamp(+m.y || 0, -400, this.map.H + 300);
+    const nx = clamp(+m.x || 0, 0, this.map.W - PW), ny = clamp(+m.y || 0, -160, this.map.H + 300);
+    const el = Math.max(0.03, this.time - (p.lastInT || this.time - 0.05)); p.lastInT = this.time;
+    const maxMove = 1100 * el * (this.cfg.speed || 1) + 70;           // generous: covers lag, knockback and explosions
+    if (p.hadPos && Math.hypot(nx - p.x, ny - p.y) > maxMove) { p.strikes = (p.strikes || 0) + 1; return; }   // teleport / speed hack: ignore
+    if (gHit(this.map, nx, ny + 4, PW, PH - 8)) { p.strikes = (p.strikes || 0) + 1; return; }               // inside solid rock: ignore
+    p.hadPos = true;
+    p.x = nx; p.y = ny;
     p.vx = +m.vx || 0; p.vy = +m.vy || 0; p.ang = +m.a || 0; p.face = m.f || 1; p.jet = !!m.j; p.slot = m.sl === 2 ? 2 : m.sl ? 1 : 0; p.fuel = m.fu || 0; p.cr = !!m.cr;
     if (m.pk > p.pickN) { p.pickN = m.pk; this.doPick(p); }
   }
@@ -606,6 +613,8 @@ class Game {
     if (mx && Math.abs(p.x - ai.lastX) < 1.5) { ai.stuckT += dt; if (ai.stuckT > 0.5) { ai.unstick = 0.7; ai.stuckT = 0; } } else ai.stuckT = 0;
     ai.lastX = p.x;
     if (ai.unstick > 0) { ai.unstick -= dt; jet = true; }
+    if (p.bonk > 0) { p.bonk -= dt; if (!ai.side || ai.sideT <= 0) { ai.side = Math.random() < 0.5 ? -1 : 1; ai.sideT = 1.2; } }
+    if (ai.sideT > 0) { ai.sideT -= dt; mx = ai.side; if (ai.sideT > 0.6) jet = false; }
     if (this.time - p.lastHurt < 0.6 && Math.random() < 0.05) ai.unstick = 0.3;
     if (!p.onGround && p.vy > 300 && gy < p.y + 100) jet = true; // don't fall far
     if (p.fuel < 6) ai.jetLock = true; if (ai.jetLock && p.fuel > 45) ai.jetLock = false;
