@@ -5,7 +5,7 @@ const now = () => performance.now() / 1000;
 
 const S = {
   prof: Object.assign({ name: 'Raider' + ((Math.random() * 900 + 100) | 0), costume: 0, color: SUIT_COLORS[0] }, JSON.parse(localStorage.getItem('jr_prof') || '{}')),
-  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 5, skill: 1, speed: 0.88, move: 'classic' }, JSON.parse(localStorage.getItem('jr_cfg') || '{}')),
+  cfg: Object.assign({ mode: 'ffa', map: 'canyon', time: 5, limit: 20, lives: 3, bots: 4, skill: 0, speed: 0.7, move: 'classic' }, JSON.parse(localStorage.getItem('jr_cfg') || '{}'), localStorage.getItem('jr_mig2') ? {} : { skill: 0, speed: 0.7 }),
   net: localStorage.getItem('jr_net') || 'p2p',
   role: null,          // 'local' | 'host' | 'client'
   game: null, myId: 1, roster: new Map(), code: '',
@@ -16,7 +16,7 @@ const S = {
   lobbyRo: [], helloTimer: 0, deathAt: 0, killer: 0, view: null, tickN: 0,
 };
 S.prof.costume = fixCostume(S.prof.costume);
-const SET_DEF = { aimLine: true, aimSmooth: 1, fireVib: true, stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
+const SET_DEF = { aimTurn: 1, aimLine: false, aimSmooth: 1, fireVib: true, stick: 'M', stickType: 'float', fireMode: 'auto', fireAt: 0.5, aimAssist: 1, lefty: false, btnAlpha: 0.5, vib: true,
   quality: 'auto', zoom: 'normal', shake: true, fps: false, names: true, weather: true, dmg: true, vol: 0.8, music: 0.45, sfx: 0.9, amb: 0.6, snd: true, ping: true };
 const SET = Object.assign({}, SET_DEF, JSON.parse(localStorage.getItem('jr_set') || '{}'));
 if (localStorage.getItem('jr_snd') === '0') SET.snd = false;
@@ -76,6 +76,7 @@ const SCHEMA = {
     ['stickType', 'Joystick position', [['float', 'Follows thumb'], ['fixed', 'Fixed']]],
     ['fireMode', 'Shooting', [['auto', 'Push aim stick'], ['button', 'Fire button']]],
     ['fireAt', 'Shoot when aim stick is pushed', 'range', 0.25, 0.9, 0.05, v => Math.round(v * 100) + '%'],
+    ['aimTurn', 'Aim turning speed (lower = finer control)', [[0, 'Slow & precise'], [1, 'Medium'], [2, 'Fast'], [3, 'Instant']]],
     ['aimSmooth', 'Aim smoothing (steadier aim)', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['aimAssist', 'Aim assist', [[0, 'Off'], [1, 'Light'], [2, 'Strong']]],
     ['lefty', 'Left-handed (swap sticks)', 'toggle'],
@@ -133,8 +134,9 @@ function refreshSetup() {
   opt('#o_lives', [1, 2, 3, 5, 10], c.lives, v => v + (v == 1 ? ' life' : ' lives'));
   opt('#o_bots', [0, 1, 2, 3, 4, 5, 6, 7, 9, 11], c.bots, v => v ? v + ' bots' : 'No bots');
   opt('#o_skill', [0, 1, 2], c.skill, v => ['Easy', 'Normal', 'Hard'][v]);
+  try { localStorage.setItem('jr_mig2', '1'); } catch (e) {}
   opt('#o_move', ['classic', 'smooth'], c.move || 'classic', v => v === 'classic' ? 'Classic (quick boots, hover)' : 'Smooth (slow, heavy inertia)');
-  opt('#o_speed', [0.65, 0.75, 0.88, 1], c.speed || 0.75, v => ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' })[v]);
+  opt('#o_speed', [0.5, 0.6, 0.7, 0.8, 0.9, 1], c.speed || 0.7, v => ({ 0.5: 'Very slow', 0.6: 'Slow', 0.7: 'Relaxed', 0.8: 'Moderate', 0.9: 'Normal', 1: 'Fast' })[v]);
   $('#r_net').style.display = S.setupFor === 'host' ? '' : 'none';
   document.querySelectorAll('#netseg .seg').forEach(b => b.classList.toggle('on', b.dataset.k === S.net));
   $('#setupgo').textContent = S.setupFor === 'local' ? 'START MATCH' : S.setupFor === 'lobby' ? 'SAVE SETTINGS' : 'CREATE ROOM';
@@ -506,7 +508,13 @@ function readInput() {
     if (l.dy < -0.22) jet = clamp((-l.dy - 0.22) / 0.58, 0.25, 1);   // analog thrust: push further = fly harder
     IN.crouch = l.active && l.dy > 0.55 && ax < 0.5;
     const r = IN.rs;
-    if (IN.aimT != null) IN.aim = lerpAng(IN.aim, IN.aimT, [1, 0.35, 0.18][SET.aimSmooth == null ? 1 : SET.aimSmooth]);   // smooth out finger jitter
+    if (IN.aimT != null) {
+      // controlled turning: the aim rotates toward the stick at a limited speed, slowing near the target for fine adjustment
+      let d = IN.aimT - IN.aim; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      const maxTurn = [2.2, 4, 7, 99][SET.aimTurn == null ? 1 : SET.aimTurn] * TICK, ease = Math.min(1, 0.25 + Math.abs(d) * 1.2);
+      const step = clamp(d, -maxTurn * ease, maxTurn * ease);
+      IN.aim = lerpAng(IN.aim, IN.aim + step, [1, 0.6, 0.35][SET.aimSmooth == null ? 1 : SET.aimSmooth]);
+    }
     fire = SET.fireMode === 'button' ? !!IN.fireHeld : (r.active && Math.hypot(r.dx, r.dy) > SET.fireAt);
     if (r.active && SET.aimAssist) IN.aim = assistAim(IN.aim, SET.aimAssist === 2 ? 0.16 : 0.08);
   }
@@ -627,7 +635,7 @@ function renderLobby() {
   const ro = host ? [...S.roster.values()].map(r => [r.id, r.name, r.costume, r.color, r.team]) : S.lobbyRo;
   const c = S.cfg, M = MODES[c.mode];
   $('#lnet').textContent = (Net.kind === 'relay' || (!host && S.net === 'relay')) ? 'Cloud server' : 'Phone host (direct)';
-  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + (c.move === 'smooth' ? 'Smooth' : 'Classic') + ' · ' + c.bots + ' bots · ' + ({ 0.65: 'Very relaxed', 0.75: 'Relaxed', 0.88: 'Normal', 1: 'Fast' }[c.speed || 0.75]) + ' speed';
+  $('#lsummary').textContent = M.name + ' · ' + (MAP_BY_ID[c.map]?.name || '') + ' · ' + c.time + ' min · ' + (M.lives ? c.lives + ' lives' : c.limit + (c.mode === 'ctf' ? ' caps' : ' kills')) + ' · ' + (c.move === 'smooth' ? 'Smooth' : 'Classic') + ' · ' + c.bots + ' bots · ' + ({ 0.5: 'Very slow', 0.6: 'Slow', 0.7: 'Relaxed', 0.8: 'Moderate', 0.9: 'Normal', 1: 'Fast' }[c.speed] || 'Relaxed') + ' speed';
   $('#lplayers').innerHTML = ro.map(r => '<li><span class="dot" style="background:' + (M.teams ? TEAM_COL[r[4]] : r[3]) + '"></span>' + esc(r[1]) + (r[0] === S.myId ? ' <small>(you)</small>' : '') + (r[0] === 1 ? ' <small>HOST</small>' : '') + '</li>').join('');
   $('#lstart').style.display = host ? '' : 'none'; $('#ledit').style.display = host ? '' : 'none';
   $('#lteam').style.display = M.teams ? '' : 'none';

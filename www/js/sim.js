@@ -9,7 +9,7 @@ function overlapsSolid(solids, x, y, w, h) {
 
 // movement styles: 'classic' = quick rocket-boot bursts, hover, snappy walking; 'smooth' = slow with heavy inertia
 const MOVE = {
-  classic: { g: 1700, jet: 2.35, walk: 255, cr: 120, accG: 4200, accA: 2600, decG: 4200, decA: 900, rampUp: 12, rampDn: 14, drain: 40, regenG: 85, regenA: 0, up: 520, fall: 860, drag: 0.15, airVx: 0.05, fallBrake: 6 },
+  classic: { g: 1350, jet: 2.25, walk: 195, cr: 100, accG: 2200, accA: 1300, decG: 2400, decA: 500, rampUp: 6, rampDn: 7, drain: 32, regenG: 70, regenA: 0, up: 400, fall: 680, drag: 0.35, airVx: 0.12, fallBrake: 4 },
   smooth:  { g: 1250, jet: 2.0,  walk: 200, cr: 95,  accG: 620,  accA: 380,  decG: 850,  decA: 140, rampUp: 2.4, rampDn: 3.2, drain: 22, regenG: 40, regenA: 4, up: 330, fall: 600, drag: 0.9, airVx: 0.25, fallBrake: 2.2 },
 };
 function stepBody(p, inp, dt, map, cfg) {
@@ -266,6 +266,7 @@ class Game {
   hurt(v, dmg, aid, w, hs) {
     if (v.dead || v.prot > 0 || this.phase !== 'play') return;
     if (w !== 'fall') dmg *= 0.7;   // ~40% more toughness: longer fights, not endless
+    const att = this.players.get(aid); if (att && att.bot && !v.bot) dmg *= [0.55, 0.75, 1][att.skill] ?? 0.75;  // bots hit humans softer
     v.hp -= dmg; v.lastHurt = this.time;
     this.emit({ k: 'h', v: v.id, a: aid, d: Math.round(dmg), hs: hs ? 1 : 0, x: Math.round(v.x + PW / 2), y: Math.round(v.y) });
     if (v.hp <= 0) this.kill(v, aid, w, hs);
@@ -508,7 +509,7 @@ class Game {
         const want = score(w1, p.ammo[1]) > score(w0, p.ammo[0]) ? 1 : 0;
         if (want !== p.slot && p.reloadT <= 0) ai.doSwap = true;
       }
-      if (best && ai.los && p.nades > 0 && bd > 180 && bd < 520 && Math.random() < [0.01, 0.03, 0.05][sk]) ai.doNade = true;
+      if (best && ai.los && p.nades > 0 && bd > 180 && bd < 520 && Math.random() < [0.005, 0.02, 0.05][sk]) ai.doNade = true;
     }
     const tgt = this.players.get(ai.tgt);
     let gx, gy;
@@ -539,13 +540,13 @@ class Game {
       const W = WEAPONS[p.inv[p.slot]];
       const tx = tgt.x + PW / 2, ty = tgt.y + 22, d = Math.hypot(tx - cx, ty - cy);
       const lead = Math.min(0.5, d / W.speed) * [0.2, 0.5, 0.8][sk];
-      ai.errT -= dt; if (ai.errT <= 0) { ai.errT = 0.4; ai.err = (Math.random() - 0.5) * 2 * [0.22, 0.12, 0.05][sk]; }
+      ai.errT -= dt; if (ai.errT <= 0) { ai.errT = 0.4; ai.err = (Math.random() - 0.5) * 2 * [0.32, 0.17, 0.07][sk]; }
       let want = Math.atan2(ty + tgt.vy * lead - cy - (W.rocket ? -10 : 0), tx + tgt.vx * lead - cx) + ai.err;
       if (ai.doNade) want -= 0.35 * Math.sign(Math.cos(want));
-      p.ang = lerpAng(p.ang, want, Math.min(1, [5, 9, 15][sk] * dt));
+      p.ang = lerpAng(p.ang, want, Math.min(1, [3.5, 7, 13][sk] * dt));
       if (ai.los) ai.seen += dt;
       let ad = want - p.ang; while (ad > Math.PI) ad -= 2 * Math.PI; while (ad < -Math.PI) ad += 2 * Math.PI;
-      fire = ai.los && ai.seen > [0.75, 0.42, 0.2][sk] && (p.bloom || 0) < [0.9, 0.7, 0.5][sk] && d < W.range * 0.95 && Math.abs(ad) < 0.25 && !((W.rocket || W.gl) && d < 130);
+      fire = ai.los && ai.seen > [1.1, 0.6, 0.28][sk] && (p.bloom || 0) < [0.9, 0.7, 0.5][sk] && d < W.range * 0.95 && Math.abs(ad) < 0.25 && !((W.rocket || W.gl) && d < 130);
       if (!ai.los && mx) p.ang = lerpAng(p.ang, mx > 0 ? 0 : Math.PI, 4 * dt);
     } else if (mx) p.ang = lerpAng(p.ang, mx > 0 ? 0 : Math.PI, 4 * dt);
     const inp = { mx, jet, fire, swap: !!ai.doSwap, nade: !!(ai.doNade && tgt), reload: false, pick: false };
